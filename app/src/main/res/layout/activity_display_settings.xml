@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/settings_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/bg_settings_osd"
     android:orientation="vertical">
 
-    <!-- Header bar with Icon, Title and Close Button -->
+    <!-- Header bar with Icon, Title, Search and Close Button -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -33,6 +34,18 @@
             android:textStyle="bold" />
 
         <ImageView
+            android:id="@+id/settings_btn_search"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_focusable"
+            android:contentDescription="@string/settings_search_action"
+            android:focusable="true"
+            android:padding="8dp"
+            android:src="@drawable/ic_search"
+            android:visibility="gone" />
+
+        <ImageView
             android:id="@+id/settings_btn_close"
             android:layout_width="38dp"
             android:layout_height="38dp"
@@ -40,6 +53,55 @@
             android:contentDescription="@string/close"
             android:focusable="true"
             android:padding="8dp"
+            android:src="@drawable/ic_close" />
+    </LinearLayout>
+
+    <!-- Search input container (mobile/tablet) -->
+    <LinearLayout
+        android:id="@+id/settings_search_container"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="18dp"
+        android:layout_marginEnd="18dp"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/bg_settings_card"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="8dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_search"
+            android:tint="@color/text_secondary" />
+
+        <EditText
+            android:id="@+id/settings_search_input"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_weight="1"
+            android:background="@null"
+            android:hint="@string/settings_search_hint"
+            android:imeOptions="actionSearch"
+            android:inputType="text"
+            android:maxLines="1"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_secondary"
+            android:textSize="14sp" />
+
+        <ImageView
+            android:id="@+id/settings_search_clear"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:background="@drawable/bg_focusable"
+            android:contentDescription="@string/clear_search"
+            android:focusable="true"
+            android:padding="6dp"
             android:src="@drawable/ic_close" />
     </LinearLayout>
 
@@ -92,7 +154,7 @@
         android:paddingStart="16dp"
         android:paddingTop="10dp"
         android:paddingEnd="16dp"
-        android:paddingBottom="24dp">
+        android:paddingBottom="20dp">
 
         <LinearLayout
             android:id="@+id/settings_content"
@@ -101,4 +163,32 @@
             android:focusable="false"
             android:orientation="vertical" />
     </ScrollView>
+
+    <!-- Live description bar for focused TV setting -->
+    <LinearLayout
+        android:id="@+id/settings_description_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#D90D141B"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="#265D7180" />
+
+        <TextView
+            android:id="@+id/settings_description_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:paddingStart="22dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="22dp"
+            android:paddingBottom="12dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="12.5sp" />
+    </LinearLayout>
 </LinearLayout>

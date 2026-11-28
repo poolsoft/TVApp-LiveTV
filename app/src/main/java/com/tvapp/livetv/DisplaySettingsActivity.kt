@@ -8,13 +8,17 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Build
 import android.provider.Settings
+import android.text.Editable
 import android.text.InputType
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.EditText
 import android.widget.HorizontalScrollView
@@ -22,11 +26,14 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.os.LocaleListCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.tvapp.livetv.settings.AppLanguage
 import com.tvapp.livetv.settings.AppLanguageStore
@@ -54,6 +61,8 @@ import com.tvapp.livetv.platform.resolveExperienceMode
 import com.tvapp.livetv.settings.ExperienceModeOverride
 import com.tvapp.livetv.settings.ExperienceModePreferencesStore
 import com.tvapp.livetv.settings.MultiViewPreferencesStore
+import com.tvapp.livetv.settings.ayarAramaEslesirMi
+import com.tvapp.livetv.settings.ayarDegerAdimla
 import com.tvapp.livetv.update.AppUpdateManager
 import com.tvapp.livetv.tifinput.IptvInputChannelSyncRepository
 import com.tvapp.livetv.tifinput.IptvInputResolver
@@ -70,6 +79,12 @@ class DisplaySettingsActivity : TvRemoteActivity() {
     private lateinit var tabsScroll: View
     private var isMasterDetail = false
     private var currentCard: LinearLayout? = null
+    private var bekleyenBolumBasligiRes: Int? = null
+    private var aramaSorgusu: String = ""
+    private var searchContainer: View? = null
+    private var searchInput: EditText? = null
+    private var descriptionBar: View? = null
+    private var descriptionText: TextView? = null
     private lateinit var displayStore: DisplayPreferencesStore
     private lateinit var sleepTimerStore: SleepTimerStore
     private lateinit var languageStore: AppLanguageStore
@@ -110,8 +125,14 @@ class DisplaySettingsActivity : TvRemoteActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_display_settings)
+        isMasterDetail = BuildConfig.MOBILE_UI_ENABLED &&
+            resources.configuration.smallestScreenWidthDp >= 600
+        setContentView(
+            if (isMasterDetail) R.layout.activity_display_settings_master
+            else R.layout.activity_display_settings,
+        )
         configureWindow()
+        applyMobileWindowInsets()
         displayStore = DisplayPreferencesStore(this)
         sleepTimerStore = SleepTimerStore(this)
         languageStore = AppLanguageStore(this)
@@ -128,22 +149,86 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         content = findViewById(R.id.settings_content)
         tabs = findViewById(R.id.settings_tabs)
         tabsScroll = findViewById(R.id.settings_tabs_scroll)
+        searchContainer = findViewById(R.id.settings_search_container)
+        searchInput = findViewById(R.id.settings_search_input)
+        descriptionBar = findViewById(R.id.settings_description_bar)
+        descriptionText = findViewById(R.id.settings_description_text)
         val remoteHint = findViewById<View>(R.id.settings_remote_hint)
         // UI-015: metin yön tuşu/OK talimatı veriyor; D-pad olmayan profilde anlamsız.
-        // (Pencere biçimi ekran büyüklüğüne bağlıdır, bu yüzden flavor bayrağında kalır.)
         if (!inputProfile.hasDpadInput && !isMasterDetail) {
             remoteHint?.visibility = View.GONE
         }
+        setupSearchUi()
         selectedPage = SettingsPage.entries.getOrElse(
             savedInstanceState?.getInt(STATE_PAGE) ?: 0,
         ) { SettingsPage.APPEARANCE }
         buildTabs()
-        showPage(selectedPage, moveFocusToTab = true)
+        showPage(selectedPage, moveFocusToTab = !BuildConfig.MOBILE_UI_ENABLED)
         findViewById<View>(R.id.settings_btn_close)?.setOnClickListener { finish() }
     }
 
+    private fun applyMobileWindowInsets() {
+        if (!BuildConfig.MOBILE_UI_ENABLED) return
+        val root = findViewById<View>(R.id.settings_root) ?: return
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+            windowInsets
+        }
+        ViewCompat.requestApplyInsets(root)
+    }
+
+    private fun setupSearchUi() {
+        val searchBtn = findViewById<View>(R.id.settings_btn_search)
+        val clearBtn = findViewById<View>(R.id.settings_search_clear)
+        if (!BuildConfig.MOBILE_UI_ENABLED) {
+            searchBtn?.visibility = View.GONE
+            searchContainer?.visibility = View.GONE
+            return
+        }
+        if (!isMasterDetail) {
+            searchBtn?.visibility = View.VISIBLE
+        }
+        searchBtn?.setOnClickListener {
+            val container = searchContainer ?: return@setOnClickListener
+            val opening = container.visibility != View.VISIBLE
+            container.visibility = if (opening) View.VISIBLE else View.GONE
+            if (opening) {
+                searchInput?.requestFocus()
+            } else {
+                searchInput?.setText("")
+            }
+        }
+        clearBtn?.setOnClickListener {
+            val input = searchInput
+            if (input != null && input.text.isNotEmpty()) {
+                input.setText("")
+            } else if (!isMasterDetail) {
+                searchContainer?.visibility = View.GONE
+            }
+        }
+        searchInput?.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                val yeniSorgu = s?.toString().orEmpty()
+                if (yeniSorgu == aramaSorgusu) return
+                aramaSorgusu = yeniSorgu
+                if (aramaSorgusu.isBlank()) {
+                    if (!isMasterDetail) tabsScroll.visibility = View.VISIBLE
+                    showPage(selectedPage, moveFocusToTab = false)
+                } else {
+                    if (!isMasterDetail) tabsScroll.visibility = View.GONE
+                    buildSearchResults()
+                }
+            }
+        })
+    }
+
     private fun configureWindow() {
-        if (BuildConfig.MOBILE_UI_ENABLED && !isMasterDetail) {
+        if (BuildConfig.MOBILE_UI_ENABLED) {
             window.setGravity(Gravity.CENTER)
             window.setLayout(
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -212,7 +297,17 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                 isFocusable = true
                 isClickable = true
                 setText(page.titleRes)
-                setTextColor(getColorStateList(if (isMasterDetail) R.color.settings_tab_text else R.color.settings_chip_text))
+                val renkListesi = getColorStateList(
+                    if (isMasterDetail) R.color.settings_tab_text else R.color.settings_chip_text,
+                )
+                setTextColor(renkListesi)
+                AppCompatResources.getDrawable(this@DisplaySettingsActivity, page.iconRes)?.mutate()?.let { ikon ->
+                    val boyut = dp(18)
+                    ikon.setBounds(0, 0, boyut, boyut)
+                    ikon.setTintList(renkListesi)
+                    setCompoundDrawablesRelative(ikon, null, null, null)
+                    compoundDrawablePadding = dp(8)
+                }
                 typeface = Typeface.DEFAULT_BOLD
                 maxLines = 1
                 setOnClickListener { showPage(page, moveFocusToTab = true) }
@@ -267,6 +362,11 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         tabViews.forEachIndexed { index, tab ->
             tab.isSelected = index == page.ordinal
         }
+        if (aramaSorgusu.isNotBlank()) {
+            aramaSorgusu = ""
+            searchInput?.setText("")
+            if (!isMasterDetail) tabsScroll.visibility = View.VISIBLE
+        }
         buildSettings(page)
         findViewById<View>(R.id.settings_scroll).scrollTo(0, 0)
         if (moveFocusToTab) {
@@ -284,14 +384,50 @@ class DisplaySettingsActivity : TvRemoteActivity() {
     private fun buildSettings(page: SettingsPage) {
         content.removeAllViews()
         currentCard = null
+        bekleyenBolumBasligiRes = null
         firstContentFocusable = null
         xmlTvSettingRow = null
+        updateDescriptionBar(null)
         when (page) {
             SettingsPage.APPEARANCE -> buildAppearanceSettings()
             SettingsPage.CHANNELS -> buildChannelSettings()
             SettingsPage.IPTV_EPG -> buildIptvEpgSettings()
             SettingsPage.SYSTEM -> buildSystemSettings()
         }
+    }
+
+    private fun buildSearchResults() {
+        content.removeAllViews()
+        currentCard = null
+        bekleyenBolumBasligiRes = null
+        firstContentFocusable = null
+        xmlTvSettingRow = null
+        updateDescriptionBar(null)
+        SettingsPage.entries.forEach { page ->
+            when (page) {
+                SettingsPage.APPEARANCE -> buildAppearanceSettings()
+                SettingsPage.CHANNELS -> buildChannelSettings()
+                SettingsPage.IPTV_EPG -> buildIptvEpgSettings()
+                SettingsPage.SYSTEM -> buildSystemSettings()
+            }
+        }
+        bekleyenBolumBasligiRes = null
+        if (content.childCount == 0) {
+            val emptyView = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    setMargins(dp(12), dp(36), dp(12), dp(12))
+                }
+                gravity = Gravity.CENTER
+                setText(R.string.settings_search_empty)
+                setTextColor(getColor(R.color.text_secondary))
+                textSize = 15f
+            }
+            content.addView(emptyView)
+        }
+        findViewById<View>(R.id.settings_scroll).scrollTo(0, 0)
     }
 
     private fun buildAppearanceSettings() {
@@ -302,6 +438,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                 listOf(getString(R.string.osd_theme_default), getString(R.string.osd_theme_glass),
                     getString(R.string.osd_theme_high_contrast)),
                 current.osdTheme.ordinal,
+                R.string.settings_desc_osd_theme,
             ) { index -> update { copy(osdTheme = com.tvapp.livetv.settings.OsdTheme.entries[index]) } }
         }
         section(R.string.language_settings)
@@ -362,7 +499,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         toggle(R.string.show_channel_logo, current.showChannelLogo) {
             update { copy(showChannelLogo = it) }
         }
-        toggle(R.string.logo_cache_enabled, logoCachePreferences.enabled) { enabled ->
+        toggle(R.string.logo_cache_enabled, logoCachePreferences.enabled, R.string.settings_desc_logo_cache) { enabled ->
             logoCachePreferences = logoCachePreferences.copy(enabled = enabled)
             logoCacheStore.save(logoCachePreferences)
             ChannelLogoLoader.invalidate()
@@ -402,7 +539,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
             update { copy(channelAlphabetNavigation = it) }
         }
         if (!BuildConfig.MOBILE_UI_ENABLED) {
-            toggle(R.string.channel_focus_auto_tune, current.channelFocusAutoTune) {
+            toggle(R.string.channel_focus_auto_tune, current.channelFocusAutoTune, R.string.settings_desc_auto_tune) {
                 update { copy(channelFocusAutoTune = it) }
             }
             val focusDelays = listOf(500, 1_000, 1_500, 2_000, 3_000, 5_000)
@@ -416,7 +553,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
             ) { index -> update { copy(channelFocusTuneDelayMillis = focusDelays[index]) } }
         }
         section(R.string.playback_settings)
-        toggle(R.string.black_screen_while_tuning, current.blackScreenWhileTuning) {
+        toggle(R.string.black_screen_while_tuning, current.blackScreenWhileTuning, R.string.settings_desc_black_screen) {
             update { copy(blackScreenWhileTuning = it) }
         }
         buildNightlyRefreshSettings()
@@ -430,7 +567,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         val preferences = nightlyRefreshStore.load()
         var enabled = preferences.enabled
         var startHour = preferences.startHour
-        toggle(R.string.nightly_refresh_enabled, enabled) { value ->
+        toggle(R.string.nightly_refresh_enabled, enabled, R.string.settings_desc_nightly_refresh) { value ->
             enabled = value
             nightlyRefreshStore.save(
                 NightlyRefreshPreferences(enabled = enabled, startHour = startHour),
@@ -481,7 +618,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
             action(
                 R.string.iptv_input_name,
                 getString(R.string.iptv_input_sync),
-                ::syncIptvInput,
+                clicked = ::syncIptvInput,
             )
         }
 
@@ -495,6 +632,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                 else getString(R.string.seconds_value, seconds)
             },
             bufferOptions.indexOf(iptvPlaybackPreferences.targetBufferSeconds).coerceAtLeast(0),
+            R.string.settings_desc_iptv_buffer,
         ) { index ->
             iptvPlaybackStore.saveTargetBufferSeconds(bufferOptions[index])
             markChanged()
@@ -512,7 +650,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
             iptvPlaybackStore.saveMaximumVideoHeight(qualityHeights[index])
             markChanged()
         }
-        toggle(R.string.iptv_automatic_recovery, iptvPlaybackPreferences.automaticRecovery) {
+        toggle(R.string.iptv_automatic_recovery, iptvPlaybackPreferences.automaticRecovery, R.string.settings_desc_iptv_recovery) {
             iptvPlaybackStore.saveAutomaticRecovery(it)
             markChanged()
         }
@@ -524,6 +662,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                 getString(R.string.iptv_live_connection_overlap),
             ),
             liveConnectionMethods.indexOf(iptvPlaybackPreferences.defaultLiveConnectionMethod).coerceAtLeast(0),
+            R.string.settings_desc_live_connection,
         ) { index ->
             iptvPlaybackStore.saveDefaultLiveConnectionMethod(liveConnectionMethods[index])
             markChanged()
@@ -549,10 +688,10 @@ class DisplaySettingsActivity : TvRemoteActivity() {
             externalPlayerStore.save(externalPlayers[index])
             markChanged()
         }
-        toggle(R.string.subtitles_default, current.subtitlesEnabled) {
+        toggle(R.string.subtitles_default, current.subtitlesEnabled, R.string.settings_desc_subtitles) {
             update { copy(subtitlesEnabled = it) }
         }
-        toggle(R.string.vod_fallback_browser_title, current.vodFallbackToBrowser) {
+        toggle(R.string.vod_fallback_browser_title, current.vodFallbackToBrowser, R.string.settings_desc_vod_fallback) {
             update { copy(vodFallbackToBrowser = it) }
         }
         action(R.string.iptv_subtitle_appearance, getString(R.string.open_page)) {
@@ -573,6 +712,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                     getString(R.string.working_mode_iptv_only),
                 ),
                 modeOptions.indexOf(experienceModeStore.load()).coerceAtLeast(0),
+                R.string.settings_desc_working_mode,
             ) { index ->
                 experienceModeStore.save(modeOptions[index])
                 markChanged()
@@ -601,6 +741,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
             toggle(
                 R.string.multiview_force_four_streams,
                 multiViewPreferencesStore.forceFourStreams(),
+                R.string.settings_desc_force_four_streams,
             ) { enabled ->
                 multiViewPreferencesStore.setForceFourStreams(enabled)
                 markChanged()
@@ -622,7 +763,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
 
         if (!BuildConfig.MOBILE_UI_ENABLED) {
             section(R.string.startup_settings)
-            toggle(R.string.launch_tvapp_on_boot, current.launchOnBoot) {
+            toggle(R.string.launch_tvapp_on_boot, current.launchOnBoot, R.string.settings_desc_launch_boot) {
                 update { copy(launchOnBoot = it) }
             }
         }
@@ -630,7 +771,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         // DEBUGLOG-001: ayiklama gunlugü kullanici tercihidir. Istisna ve cokme raporlari bu
         // tercihten bagimsiz kaydedilmeye devam eder (karar: DebugLogPolicy).
         section(R.string.debug_log_settings)
-        toggle(R.string.debug_log_capture, debugLogStore.enabled) { enabled ->
+        toggle(R.string.debug_log_capture, debugLogStore.enabled, R.string.settings_desc_debug_log) { enabled ->
             debugLogStore.enabled = enabled
             markChanged()
             // Acilirken ilk satir hemen yazilir; kapatilirken kural geregi yazilmaz.
@@ -691,13 +832,23 @@ class DisplaySettingsActivity : TvRemoteActivity() {
             BuildConfig.VERSION_CODE,
         )
         if (BuildConfig.SELF_UPDATE_ENABLED) {
-            action(R.string.check_for_updates, currentVersion, ::checkForUpdates)
+            action(R.string.check_for_updates, currentVersion, clicked = ::checkForUpdates)
         } else {
             info(R.string.version_label, currentVersion)
         }
     }
 
     private fun section(titleRes: Int) {
+        bekleyenBolumBasligiRes = titleRes
+        currentCard = null
+        if (aramaSorgusu.isBlank()) {
+            bekleyenBolumuOlustur()
+        }
+    }
+
+    private fun bekleyenBolumuOlustur() {
+        val titleRes = bekleyenBolumBasligiRes ?: return
+        bekleyenBolumBasligiRes = null
         val titleView = TextView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -728,14 +879,43 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         currentCard = card
     }
 
+    private fun dokunmatikArayuzMu(): Boolean =
+        BuildConfig.MOBILE_UI_ENABLED || !inputProfile.hasDpadInput
+
+    private fun satirAramayaUyuyorMu(titleRes: Int, descriptionRes: Int?): Boolean {
+        if (aramaSorgusu.isBlank()) return true
+        return ayarAramaEslesirMi(
+            aramaSorgusu,
+            getString(titleRes),
+            descriptionRes?.let(::getString),
+        )
+    }
+
+    private fun updateDescriptionBar(descriptionTextValue: String?) {
+        val bar = descriptionBar ?: return
+        val label = descriptionText ?: return
+        if (BuildConfig.MOBILE_UI_ENABLED || descriptionTextValue.isNullOrBlank()) {
+            bar.visibility = View.GONE
+        } else {
+            label.text = descriptionTextValue
+            bar.visibility = View.VISIBLE
+        }
+    }
+
     private fun horizontalActionRow(actions: List<Pair<Int, () -> Unit>>) {
-        if (actions.isEmpty()) return
+        val filtrelenmis = if (aramaSorgusu.isBlank()) {
+            actions
+        } else {
+            actions.filter { (titleRes, _) -> satirAramayaUyuyorMu(titleRes, null) }
+        }
+        if (filtrelenmis.isEmpty()) return
+        bekleyenBolumuOlustur()
         val strip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(2), dp(4), dp(4))
         }
-        actions.forEach { (titleRes, clicked) ->
+        filtrelenmis.forEach { (titleRes, clicked) ->
             val actionView = TextView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(170), dp(52)).apply {
                     marginEnd = dp(8)
@@ -751,6 +931,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                 setPadding(dp(12), dp(4), dp(12), dp(4))
                 setOnClickListener { clicked() }
                 setOnFocusChangeListener { target, focused ->
+                    if (focused) updateDescriptionBar(null)
                     target.animate()
                         .scaleX(if (focused) 1.02f else 1f)
                         .scaleY(if (focused) 1.02f else 1f)
@@ -773,26 +954,43 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         })
     }
 
-    private fun toggle(titleRes: Int, initial: Boolean, changed: (Boolean) -> Unit) {
+    private fun toggle(
+        titleRes: Int,
+        initial: Boolean,
+        descriptionRes: Int? = null,
+        changed: (Boolean) -> Unit,
+    ) {
+        if (!satirAramayaUyuyorMu(titleRes, descriptionRes)) return
         var enabled = initial
-        val row = settingRow(titleRes)
+        val row = settingRow(titleRes, descriptionRes, showValueView = false)
         row.root.tag = "TOGGLE_ROW"
-        fun render() {
-            if (enabled) {
-                row.value.text = getString(R.string.on)
-                row.value.background = AppCompatResources.getDrawable(this, R.drawable.bg_settings_pill_on)
-                row.value.setTextColor(Color.parseColor("#26D97F"))
-                row.value.setPadding(dp(14), dp(4), dp(14), dp(4))
+
+        val track = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(24))
+            background = AppCompatResources.getDrawable(this@DisplaySettingsActivity, R.drawable.bg_settings_switch_track)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        val thumb = View(this).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.START or Gravity.CENTER_VERTICAL)
+            background = AppCompatResources.getDrawable(this@DisplaySettingsActivity, R.drawable.bg_settings_switch_thumb)
+        }
+        track.addView(thumb)
+        row.root.addView(track)
+
+        fun render(animate: Boolean) {
+            track.isSelected = enabled
+            track.isActivated = enabled
+            val hedefX = if (enabled) dp(20).toFloat() else 0f
+            if (animate) {
+                thumb.animate().translationX(hedefX).setDuration(130L).start()
             } else {
-                row.value.text = getString(R.string.off)
-                row.value.background = AppCompatResources.getDrawable(this, R.drawable.bg_settings_pill_off)
-                row.value.setTextColor(Color.parseColor("#88A0B0"))
-                row.value.setPadding(dp(14), dp(4), dp(14), dp(4))
+                thumb.translationX = hedefX
             }
+            row.root.contentDescription = "${getString(titleRes)}: ${getString(if (enabled) R.string.on else R.string.off)}"
         }
         row.root.setOnClickListener {
             enabled = !enabled
-            render()
+            render(animate = true)
             changed(enabled)
         }
         row.root.setOnKeyListener { _, keyCode, event ->
@@ -802,26 +1000,47 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                 true
             } else false
         }
-        render()
+        render(animate = false)
     }
 
     private fun choice(
         titleRes: Int,
         labels: List<String>,
         initialIndex: Int,
+        descriptionRes: Int? = null,
         changed: (Int) -> Unit,
     ) {
+        if (!satirAramayaUyuyorMu(titleRes, descriptionRes)) return
         var index = initialIndex.coerceIn(labels.indices)
-        val row = settingRow(titleRes)
+        val dokunmatik = dokunmatikArayuzMu()
+        val row = settingRow(titleRes, descriptionRes)
         row.root.tag = "CHOICE_ROW"
         row.value.background = AppCompatResources.getDrawable(this, R.drawable.bg_settings_pill_neutral)
         row.value.setPadding(dp(12), dp(5), dp(12), dp(5))
+        fun renderValue() {
+            row.value.text = if (dokunmatik) labels[index] else "<  ${labels[index]}  >"
+        }
         fun select(direction: Int) {
             index = (index + direction + labels.size) % labels.size
-            row.value.text = "<  ${labels[index]}  >"
+            renderValue()
             changed(index)
         }
-        row.root.setOnClickListener { select(1) }
+        row.root.setOnClickListener {
+            if (dokunmatik && labels.size >= 3) {
+                AlertDialog.Builder(this, R.style.Theme_TVApp_Dialog)
+                    .setTitle(titleRes)
+                    .setSingleChoiceItems(labels.toTypedArray(), index) { dialog, chosenIndex ->
+                        index = chosenIndex
+                        renderValue()
+                        changed(index)
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton(R.string.close, null)
+                    .show()
+            } else {
+                select(1)
+            }
+        }
         row.root.setOnKeyListener { _, keyCode, event ->
             if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
             when (keyCode) {
@@ -830,7 +1049,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                 else -> false
             }
         }
-        row.value.text = "<  ${labels[index]}  >"
+        renderValue()
     }
 
     private fun number(
@@ -840,15 +1059,75 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         initial: Int,
         step: Int,
         label: (Int) -> String,
+        descriptionRes: Int? = null,
         changed: (Int) -> Unit,
     ) {
+        if (!satirAramayaUyuyorMu(titleRes, descriptionRes)) return
         var number = initial.coerceIn(minimum, maximum)
-        val row = settingRow(titleRes)
+        val dokunmatik = dokunmatikArayuzMu()
+        if (dokunmatik) {
+            val row = settingRow(titleRes, descriptionRes, showValueView = false)
+            row.root.tag = "NUMBER_ROW"
+            row.root.isClickable = false
+            val stepper = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            fun stepperButton(symbol: String, descRes: Int): TextView = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(34))
+                background = AppCompatResources.getDrawable(this@DisplaySettingsActivity, R.drawable.bg_settings_stepper_btn)
+                gravity = Gravity.CENTER
+                text = symbol
+                contentDescription = getString(descRes)
+                setTextColor(getColor(R.color.text_primary))
+                textSize = 17f
+                typeface = Typeface.DEFAULT_BOLD
+                isFocusable = true
+                isClickable = true
+            }
+            val minusBtn = stepperButton("−", R.string.settings_decrease)
+            val valueLabel = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginStart = dp(8)
+                    marginEnd = dp(8)
+                }
+                minWidth = dp(56)
+                gravity = Gravity.CENTER
+                setTextColor(getColor(R.color.text_primary))
+                textSize = 13.5f
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            val plusBtn = stepperButton("+", R.string.settings_increase)
+            fun renderStepper() {
+                valueLabel.text = label(number)
+                minusBtn.isEnabled = number > minimum
+                minusBtn.alpha = if (number > minimum) 1f else 0.35f
+                plusBtn.isEnabled = number < maximum
+                plusBtn.alpha = if (number < maximum) 1f else 0.35f
+            }
+            fun adjust(direction: Int) {
+                val next = ayarDegerAdimla(number, direction, step, minimum, maximum)
+                if (next == number) return
+                number = next
+                renderStepper()
+                changed(number)
+            }
+            minusBtn.setOnClickListener { adjust(-1) }
+            plusBtn.setOnClickListener { adjust(1) }
+            stepper.addView(minusBtn)
+            stepper.addView(valueLabel)
+            stepper.addView(plusBtn)
+            row.root.addView(stepper)
+            renderStepper()
+            return
+        }
+
+        val row = settingRow(titleRes, descriptionRes)
         row.root.tag = "NUMBER_ROW"
         row.value.background = AppCompatResources.getDrawable(this, R.drawable.bg_settings_pill_neutral)
         row.value.setPadding(dp(12), dp(5), dp(12), dp(5))
         fun adjust(direction: Int) {
-            number = (number + direction * step).coerceIn(minimum, maximum)
+            number = ayarDegerAdimla(number, direction, step, minimum, maximum)
             row.value.text = "<  ${label(number)}  >"
             changed(number)
         }
@@ -878,7 +1157,12 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         },
     )
 
-    private fun settingRow(titleRes: Int): SettingRow {
+    private fun settingRow(
+        titleRes: Int,
+        descriptionRes: Int? = null,
+        showValueView: Boolean = true,
+    ): SettingRow {
+        bekleyenBolumuOlustur()
         val parent = currentCard ?: LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -906,18 +1190,23 @@ class DisplaySettingsActivity : TvRemoteActivity() {
             parent.addView(divider)
         }
 
+        val dokunmatik = dokunmatikArayuzMu()
+        val description = descriptionRes?.let(::getString)
+        val hasInlineDescription = dokunmatik && !description.isNullOrBlank()
         val row = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(54),
+                if (hasInlineDescription) ViewGroup.LayoutParams.WRAP_CONTENT else dp(54),
             ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
+            minimumHeight = dp(54)
             background = AppCompatResources.getDrawable(this@DisplaySettingsActivity, R.drawable.bg_settings_row)
             gravity = Gravity.CENTER_VERTICAL
             orientation = LinearLayout.HORIZONTAL
             isFocusable = true
             isClickable = true
-            setPadding(dp(14), 0, dp(12), 0)
+            setPadding(dp(14), dp(10), dp(12), dp(10))
             setOnFocusChangeListener { target, focused ->
+                if (focused) updateDescriptionBar(description)
                 target.animate()
                     .scaleX(if (focused) 1.012f else 1f)
                     .scaleY(if (focused) 1.012f else 1f)
@@ -925,16 +1214,42 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                     .start()
             }
         }
-        val title = TextView(this).apply {
+        val titleColumn = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = dp(12)
             }
+            orientation = LinearLayout.VERTICAL
+            isDuplicateParentStateEnabled = true
+        }
+        val title = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
             text = getString(titleRes)
             setTextColor(getColorStateList(R.color.settings_title_text))
             textSize = 15f
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
             isDuplicateParentStateEnabled = true
+        }
+        titleColumn.addView(title)
+        if (hasInlineDescription) {
+            val descView = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    topMargin = dp(2)
+                }
+                text = description
+                setTextColor(getColor(R.color.text_secondary))
+                textSize = 12f
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                isDuplicateParentStateEnabled = true
+            }
+            titleColumn.addView(descView)
         }
         val value = TextView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -948,24 +1263,41 @@ class DisplaySettingsActivity : TvRemoteActivity() {
             setTextColor(getColorStateList(R.color.settings_value_text))
             textSize = 13.5f
             isDuplicateParentStateEnabled = true
+            visibility = if (showValueView) View.VISIBLE else View.GONE
         }
-        row.addView(title)
-        row.addView(value)
+        row.addView(titleColumn)
+        if (showValueView) row.addView(value)
         parent.addView(row)
         if (firstContentFocusable == null) firstContentFocusable = row
         return SettingRow(row, value)
     }
 
-    private fun action(titleRes: Int, initialValue: String, clicked: (SettingRow) -> Unit) {
-        val row = settingRow(titleRes)
+    private fun action(
+        titleRes: Int,
+        initialValue: String,
+        descriptionRes: Int? = null,
+        clicked: (SettingRow) -> Unit,
+    ) {
+        if (!satirAramayaUyuyorMu(titleRes, descriptionRes)) return
+        val row = settingRow(titleRes, descriptionRes)
         row.root.tag = "ACTION_ROW"
         row.value.background = AppCompatResources.getDrawable(this, R.drawable.bg_settings_pill_neutral)
         row.value.setPadding(dp(12), dp(5), dp(12), dp(5))
         row.value.text = initialValue
+        val chevron = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply {
+                marginStart = dp(6)
+            }
+            setImageResource(R.drawable.ic_chevron_right)
+            imageTintList = getColorStateList(R.color.text_secondary)
+            contentDescription = null
+        }
+        row.root.addView(chevron)
         row.root.setOnClickListener { clicked(row) }
     }
 
     private fun info(titleRes: Int, value: String) {
+        if (!satirAramayaUyuyorMu(titleRes, null)) return
         val row = settingRow(titleRes)
         row.value.text = value
         row.value.background = null
@@ -1353,11 +1685,14 @@ class DisplaySettingsActivity : TvRemoteActivity() {
 
     private data class SettingRow(val root: LinearLayout, val value: TextView)
 
-    private enum class SettingsPage(@StringRes val titleRes: Int) {
-        APPEARANCE(R.string.settings_tab_appearance),
-        CHANNELS(R.string.settings_tab_channels),
-        IPTV_EPG(R.string.settings_tab_iptv_epg),
-        SYSTEM(R.string.settings_tab_system),
+    private enum class SettingsPage(
+        @StringRes val titleRes: Int,
+        @DrawableRes val iconRes: Int,
+    ) {
+        APPEARANCE(R.string.settings_tab_appearance, R.drawable.ic_tv),
+        CHANNELS(R.string.settings_tab_channels, R.drawable.ic_list),
+        IPTV_EPG(R.string.settings_tab_iptv_epg, R.drawable.ic_iptv_library),
+        SYSTEM(R.string.settings_tab_system, R.drawable.ic_settings),
         ;
 
         fun offset(direction: Int): SettingsPage {

@@ -976,4 +976,23 @@
     <string name="vod_fallback_btn_open_browser">Open in Browser</string>
     <string name="vod_fallback_btn_return_vod">Back to VOD</string>
     <string name="vod_http_404_error">Content not found on server (HTTP 404).</string>
+    <string name="settings_search_hint">Search settings...</string>
+    <string name="settings_search_empty">No matching settings found</string>
+    <string name="settings_search_action">Search settings</string>
+    <string name="settings_decrease">Decrease</string>
+    <string name="settings_increase">Increase</string>
+    <string name="settings_desc_osd_theme">Selects transparency and contrast style for channel list and infobar</string>
+    <string name="settings_desc_black_screen">Hides the previous frozen frame during channel switching until video is ready</string>
+    <string name="settings_desc_nightly_refresh">Automatically refreshes XMLTV program guide in the background at the chosen hour</string>
+    <string name="settings_desc_iptv_buffer">Configures playback buffer duration to reduce IPTV live stream stuttering</string>
+    <string name="settings_desc_iptv_recovery">Automatically reconnects when a stream drops or stalls</string>
+    <string name="settings_desc_live_connection">Chooses standard or overlapping reconnect strategy for live IPTV streams</string>
+    <string name="settings_desc_vod_fallback">Opens unresolved VOD web pages in the built-in browser</string>
+    <string name="settings_desc_logo_cache">Caches channel logos locally to speed up channel list scrolling</string>
+    <string name="settings_desc_auto_tune">Automatically tunes the focused channel in the list after a short delay</string>
+    <string name="settings_desc_working_mode">Selects Hybrid TV or IPTV-only experience for this device</string>
+    <string name="settings_desc_force_four_streams">Allows up to 4 simultaneous Multi-View streams regardless of decoder limits</string>
+    <string name="settings_desc_launch_boot">Automatically launches TVApp when the TV boots</string>
+    <string name="settings_desc_debug_log">Records detailed runtime diagnostics for troubleshooting</string>
+    <string name="settings_desc_subtitles">Enables subtitles by default when available in the stream</string>
 </resources>

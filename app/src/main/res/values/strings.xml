@@ -976,4 +976,23 @@
     <string name="vod_fallback_btn_open_browser">Tarayıcıda Aç</string>
     <string name="vod_fallback_btn_return_vod">VOD Ekranına Dön</string>
     <string name="vod_http_404_error">İçerik kaynak sunucuda bulunamadı (HTTP 404).</string>
+    <string name="settings_search_hint">Ayarlarda ara...</string>
+    <string name="settings_search_empty">Eşleşen ayar bulunamadı</string>
+    <string name="settings_search_action">Ayarlarda ara</string>
+    <string name="settings_decrease">Azalt</string>
+    <string name="settings_increase">Artır</string>
+    <string name="settings_desc_osd_theme">Kanal listesi ve bilgi çubuğunun şeffaflık ve kontrast stilini seçer</string>
+    <string name="settings_desc_black_screen">Kanal değiştirirken yeni yayın gelene kadar önceki donmuş görüntüyü gizler</string>
+    <string name="settings_desc_nightly_refresh">Seçilen saatte XMLTV program rehberini arka planda otomatik yeniler</string>
+    <string name="settings_desc_iptv_buffer">IPTV canlı yayınlarında donmayı azaltmak için önbellek süresini ayarlar</string>
+    <string name="settings_desc_iptv_recovery">Yayın koptuğunda veya donduğunda bağlantıyı otomatik yeniden kurar</string>
+    <string name="settings_desc_live_connection">Canlı IPTV yayınlarında standart veya çakışmalı bağlantı yöntemini belirler</string>
+    <string name="settings_desc_vod_fallback">Çözümlenemeyen VOD web sayfalarını dahili tarayıcıda açar</string>
+    <string name="settings_desc_logo_cache">Kanal logolarını cihazda saklayarak liste gezinmesini hızlandırır</string>
+    <string name="settings_desc_auto_tune">Kanal listesinde bir kanalın üzerinde durunca kısa süre sonra otomatik açar</string>
+    <string name="settings_desc_working_mode">Cihaz donanımına göre Hibrit TV veya yalnızca IPTV deneyimini seçer</string>
+    <string name="settings_desc_force_four_streams">Donanım sınırından bağımsız Çoklu Görünümde 4 canlı akışa kadar izin verir</string>
+    <string name="settings_desc_launch_boot">Televizyon açıldığında TVApp uygulamasını otomatik başlatır</string>
+    <string name="settings_desc_debug_log">Tanılama ve sorun giderme için ayrıntılı çalışma günlüğü tutar</string>
+    <string name="settings_desc_subtitles">Uygun yayınlarda altyazıları varsayılan olarak etkinleştirir</string>
 </resources>
