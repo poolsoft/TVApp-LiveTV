@@ -66,6 +66,43 @@ class IptvPlaybackHealthTest {
         assertEquals(8_000L, iptvWatchdogRecoveryDelayMillis(9, base = 2_000, max = 8_000))
     }
 
+    @Test
+    fun bufferProfileSeparatesLiveVodAndSecondaryStreams() {
+        val live = resolveIptvBufferProfile(
+            profile = IptvPlaybackProfile.PRIMARY,
+            isVod = false,
+            targetBufferSeconds = 20,
+            bufferedLivePrimary = false,
+        )
+        assertEquals(10_000, live.minBufferMs)
+        assertEquals(20_000, live.maxBufferMs)
+        assertEquals(1_500, live.bufferForPlaybackMs)
+        assertEquals(3_500, live.bufferForPlaybackAfterRebufferMs)
+        assertEquals(15_000, live.backBufferMs)
+
+        val vod = resolveIptvBufferProfile(
+            profile = IptvPlaybackProfile.PRIMARY,
+            isVod = true,
+            targetBufferSeconds = 20,
+            bufferedLivePrimary = false,
+        )
+        assertEquals(15_000, vod.minBufferMs)
+        assertEquals(30_000, vod.maxBufferMs)
+        assertEquals(2_000, vod.bufferForPlaybackMs)
+        assertEquals(4_000, vod.bufferForPlaybackAfterRebufferMs)
+        assertEquals(20_000, vod.backBufferMs)
+
+        val secondary = resolveIptvBufferProfile(
+            profile = IptvPlaybackProfile.SECONDARY,
+            isVod = false,
+            targetBufferSeconds = 30,
+            bufferedLivePrimary = false,
+        )
+        assertEquals(6_000, secondary.minBufferMs)
+        assertEquals(10_000, secondary.maxBufferMs)
+        assertEquals(1_200, secondary.bufferForPlaybackMs)
+    }
+
     private fun reason(
         expectsVideo: Boolean,
         firstFrameRendered: Boolean = false,

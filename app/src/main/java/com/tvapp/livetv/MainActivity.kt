@@ -492,6 +492,8 @@ class MainActivity : TvRemoteActivity() {
         }
     }
     private var blackoutTimeoutJob: Job? = null
+    private var tifRecoveryJob: Job? = null
+    private var tifRecoveryRetunedKey: String? = null
     private var infoBarJob: Job? = null
     private var channelPanelJob: Job? = null
     private var programJob: Job? = null
@@ -747,10 +749,30 @@ class MainActivity : TvRemoteActivity() {
                 debugLog.recordDebug("TIF_CALLBACK_RAW | event=${event.name}, $detail")
             }
         }
-        playback.onVideoStateChanged = { available, _ ->
+        playback.onVideoStateChanged = { available, reason ->
             val channel = currentChannel
             if (channel != null && channel.source == LiveChannel.Source.TIF) {
-                if (available) recordTuneReady(channel)
+                if (available) {
+                    tifRecoveryJob?.cancel()
+                    tifRecoveryRetunedKey = null
+                    recordTuneReady(channel)
+                } else if (!channel.isRadioChannel() && tifRecoveryRetunedKey != channel.sourceKey) {
+                    // Zayif sinyal veya kilitlenemeyen TUNING durumunda bir kez guvenli re-tune dene.
+                    tifRecoveryJob?.cancel()
+                    val targetKey = channel.sourceKey
+                    tifRecoveryJob = lifecycleScope.launch {
+                        delay(9_000L)
+                        val active = currentChannel
+                        if (active != null && active.source == LiveChannel.Source.TIF &&
+                            active.sourceKey == targetKey &&
+                            playback.currentVideoState().available != true
+                        ) {
+                            tifRecoveryRetunedKey = targetKey
+                            debugLog.recordDebug("TIF_AUTO_RETUNE | key=$targetKey, reason=$reason")
+                            playback.play(active)
+                        }
+                    }
+                }
                 if (available && blackScreenActive) endBlackout("TIF_VIDEO_AVAILABLE")
                 when {
                     channel.isRadioChannel() -> updateAudioOnlyPanel(channel, true)
@@ -1454,6 +1476,8 @@ class MainActivity : TvRemoteActivity() {
             "CHANNEL_SELECT | number=${channel.displayNumber}, key=${channel.sourceKey}",
         )
         focusedTuneJob?.cancel()
+        tifRecoveryJob?.cancel()
+        tifRecoveryRetunedKey = null
         activePassthroughInputId = null
         currentPlaybackUsesIptvLibrary = !recordHistory
         currentChannel = channel

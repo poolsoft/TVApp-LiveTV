@@ -10,6 +10,7 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import com.tvapp.livetv.data.StalkerStreamUri
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -69,9 +70,10 @@ object IptvDataSourceFactory {
         )
         .setMatroskaExtractorFlags(androidx.media3.extractor.mkv.MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES)
 
-    private const val CONNECT_TIMEOUT_MS = 15_000
+    private const val CONNECT_TIMEOUT_MS = 12_000
+    private const val LIVE_CONNECT_TIMEOUT_MS = 8_000
     private const val READ_TIMEOUT_MS = 20_000
-    private const val LIVE_READ_TIMEOUT_MS = 30_000
+    private const val LIVE_READ_TIMEOUT_MS = 20_000
     private const val TS_PACKET_SIZE = 188
     private const val TS_TIMESTAMP_SEARCH_BYTES = 1_500 * TS_PACKET_SIZE
     private const val DEFAULT_USER_AGENT =
@@ -92,16 +94,22 @@ object IptvDataSourceFactory {
         sslContext.socketFactory
     }
 
-    private val HTTP_CLIENT = sharedClient(READ_TIMEOUT_MS)
-    private val LIVE_HTTP_CLIENT = sharedClient(LIVE_READ_TIMEOUT_MS)
-
-    private fun sharedClient(readTimeoutMs: Int) = OkHttpClient.Builder()
+    // Ortak ConnectionPool ve Dispatcher paylasimi: HLS segmentlerinde Keep-Alive
+    // yeniden kullanimi saglar ve ikinci bir thread havuzu/bellek yukunu onler.
+    private val BASE_HTTP_CLIENT = OkHttpClient.Builder()
+        .connectionPool(ConnectionPool(8, 2, TimeUnit.MINUTES))
         .connectTimeout(CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
-        .readTimeout(readTimeoutMs.toLong(), TimeUnit.MILLISECONDS)
+        .readTimeout(READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
         .sslSocketFactory(trustAllSslSocketFactory, trustAllCerts[0] as javax.net.ssl.X509TrustManager)
         .hostnameVerifier { _, _ -> true }
         .followRedirects(true)
         .followSslRedirects(true)
         .retryOnConnectionFailure(true)
+        .build()
+
+    private val HTTP_CLIENT = BASE_HTTP_CLIENT
+    private val LIVE_HTTP_CLIENT = BASE_HTTP_CLIENT.newBuilder()
+        .connectTimeout(LIVE_CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        .readTimeout(LIVE_READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
         .build()
 }

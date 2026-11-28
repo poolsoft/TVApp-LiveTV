@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -15,11 +16,13 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -93,6 +96,7 @@ class IptvPlaybackController(
     private var playbackPreferences = playbackPreferencesStore.load()
     private var targetBufferSeconds = playbackPreferences.targetBufferSeconds
     private var vodPlaybackSpeed = playbackPreferences.vodPlaybackSpeed
+    private var lastConfiguredIsVod: Boolean? = null
     private var muted = false
     private val preparationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var preparationJob: Job? = null
@@ -134,11 +138,19 @@ class IptvPlaybackController(
         val generation = tuneGeneration
         pendingRecoveryAt = null
         if (released || generation != tuneGeneration) return@Runnable
-        currentChannel ?: return@Runnable
+        val channel = currentChannel ?: return@Runnable
         val current = player ?: return@Runnable
         explicitLoading = false
         bufferingStartedAt = SystemClock.elapsedRealtime()
         updateHealthPhase(IptvPlaybackPhase.BUFFERING)
+        // Canli yayinlarda kopuk/donuk sokete tutunmak yerine taze MediaSource ile yeniden baglan.
+        if (!channel.iptvContentType.equals("VOD", ignoreCase = true)) {
+            val factory = mediaSourceFactory
+            val item = current.currentMediaItem
+            if (factory != null && item != null) {
+                current.setMediaSource(createPlaybackSource(factory, item), 0L)
+            }
+        }
         current.prepare()
         current.playWhenReady = true
         resetProgressObservation()
@@ -274,17 +286,26 @@ class IptvPlaybackController(
         sourcePlaybackOptions = options
         shortLiveParts = 0
         continuationExhausted = false
-        val effective = options.resolve(playbackPreferences, channel.iptvContentType.equals("VOD", true))
+        val isVod = channel.iptvContentType.equals("VOD", true)
+        val effective = options.resolve(playbackPreferences, isVod)
         targetBufferSeconds = effective.bufferSeconds
         automaticRecovery = effective.automaticRecovery
         maximumVideoHeight = effective.maximumVideoHeight
         vodPlaybackSpeed = playbackPreferences.vodPlaybackSpeed
-        if (player != null && (previousBufferSeconds != targetBufferSeconds || previousBufferedLive != bufferedLiveEnabled())) {
+        if (
+            player != null &&
+            (
+                previousBufferSeconds != targetBufferSeconds ||
+                    previousBufferedLive != bufferedLiveEnabled() ||
+                    lastConfiguredIsVod != isVod
+                )
+        ) {
             playerView.player = null
             player?.release()
             player = null
             trackSelector = null
         }
+        lastConfiguredIsVod = isVod
         hasReachedReady = false
         explicitLoading = true
         tuneStartedAt = SystemClock.elapsedRealtime()
@@ -300,31 +321,26 @@ class IptvPlaybackController(
         healthPhase = IptvPlaybackPhase.PREPARING
         val renderersFactory = DefaultRenderersFactory(appContext).apply {
             setEnableDecoderFallback(true)
-            // EXTENSION_RENDERER_MODE_PREFER puts software extension renderers
-            // ahead of the built-in renderers, so streams the hardware decoder
-            // rejects (or the device decoder fails on) fall through to the
-            // bundled software decoders without a restart. Grid cells still cap
-            // resolution/bitrate via IptvPlaybackProfile so 4-cell layouts do
-            // not overwhelm low-end SoCs.
-            setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
-        }
-        val maximumBufferMs = if (profile == IptvPlaybackProfile.PRIMARY) {
-            (targetBufferSeconds * 1_000).coerceAtLeast(MIN_BUFFER_MS)
-        } else {
-            SECONDARY_MAX_BUFFER_MS
+            // Donanim MediaCodec oncelikli; cihaz desteklemezse (orn. AC-3/EAC-3/DTS)
+            // Jellyfin FFmpeg ses uzantisi veya yazilim cozucuye otomatik duser.
+            setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            forceEnableMediaCodecAsynchronousQueueing()
         }
         val bufferedPrimary = bufferedLiveEnabled() && profile == IptvPlaybackProfile.PRIMARY
-        val startupBufferMs = if (bufferedPrimary) minOf(LIVE_START_RESERVE_MS, maximumBufferMs)
-            else BUFFER_FOR_PLAYBACK_MS
+        val bufferProfile = resolveIptvBufferProfile(
+            profile = profile,
+            isVod = isVod,
+            targetBufferSeconds = targetBufferSeconds,
+            bufferedLivePrimary = bufferedPrimary,
+        )
         val loadControl = DefaultLoadControl.Builder().apply {
             setBufferDurationsMs(
-                maxOf(MIN_BUFFER_MS, startupBufferMs).coerceAtMost(maximumBufferMs),
-                maximumBufferMs,
-                startupBufferMs,
-                if (bufferedPrimary)
-                    minOf(5_000, maximumBufferMs) else BUFFER_AFTER_REBUFFER_MS,
+                bufferProfile.minBufferMs,
+                bufferProfile.maxBufferMs,
+                bufferProfile.bufferForPlaybackMs,
+                bufferProfile.bufferForPlaybackAfterRebufferMs,
             )
-            setBackBuffer(BACK_BUFFER_MS, true)
+            setBackBuffer(bufferProfile.backBufferMs, true)
             setPrioritizeTimeOverSizeThresholds(true)
         }.build()
         val trackSelectionFactory = AdaptiveTrackSelection.Factory(
@@ -336,10 +352,17 @@ class IptvPlaybackController(
         val selector = trackSelector ?: DefaultTrackSelector(appContext, trackSelectionFactory).also {
             trackSelector = it
         }
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
         val exoPlayer = player ?: ExoPlayer.Builder(appContext, renderersFactory)
             .setBandwidthMeter(bandwidthMeter)
             .setTrackSelector(selector)
             .setLoadControl(loadControl)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setHandleAudioBecomingNoisy(profile == IptvPlaybackProfile.PRIMARY)
+            .setAudioAttributes(audioAttributes, profile == IptvPlaybackProfile.PRIMARY)
             .build().also { created ->
             created.trackSelectionParameters = created.trackSelectionParameters.buildUpon()
                 .setMaxVideoSize(profile.maximumWidth, profile.maximumHeight)
@@ -533,12 +556,21 @@ class IptvPlaybackController(
         val mediaItem = mediaItemBuilder.build()
         val defaultDataSource = DefaultDataSource.Factory(appContext, dataSource).setTransferListener(bandwidthMeter)
         fallbackDataSourceFactory = defaultDataSource
-        val sourceFactory = DefaultMediaSourceFactory(
-            defaultDataSource,
-            IptvDataSourceFactory.createExtractors(),
-        ).setLoadErrorHandlingPolicy(loadErrorPolicy)
+        val inferredType = mediaItem.localConfiguration?.mimeType?.let { mime ->
+            if (mime == MimeTypes.APPLICATION_M3U8) C.CONTENT_TYPE_HLS else null
+        } ?: Util.inferContentType(Uri.parse(channel.uri))
+        val sourceFactory: MediaSource.Factory = if (inferredType == C.CONTENT_TYPE_HLS) {
+            HlsMediaSource.Factory(defaultDataSource)
+                .setAllowChunklessPreparation(true)
+                .setLoadErrorHandlingPolicy(loadErrorPolicy)
+        } else {
+            DefaultMediaSourceFactory(
+                defaultDataSource,
+                IptvDataSourceFactory.createExtractors(),
+            ).setLoadErrorHandlingPolicy(loadErrorPolicy)
+        }
         mediaSourceFactory = sourceFactory
-        val mediaSource = sourceFactory.createMediaSource(mediaItem)
+        val mediaSource = createPlaybackSource(sourceFactory, mediaItem)
         if (startPositionMillis > 0L) {
             exoPlayer.setMediaSource(mediaSource, startPositionMillis)
         } else {
@@ -1173,25 +1205,25 @@ class IptvPlaybackController(
             IptvPlaybackFailureClass.TIMEOUT,
         )
         const val CONNECTION_RETRY_DELAY_MS = 300L
-        const val MIN_BUFFER_MS = 8_000
+        const val MIN_BUFFER_MS = 10_000
         const val SECONDARY_MAX_BUFFER_MS = 10_000
-        const val BUFFER_FOR_PLAYBACK_MS = 800
-        const val BUFFER_AFTER_REBUFFER_MS = 2_500
+        const val BUFFER_FOR_PLAYBACK_MS = 1_500
+        const val BUFFER_AFTER_REBUFFER_MS = 3_500
         const val LIVE_START_RESERVE_MS = 10_000
         const val BACK_BUFFER_MS = 15_000
         const val FRAME_HEALTH_SAMPLE_INTERVAL_MS = 250L
         const val WATCHDOG_INTERVAL_MS = 2_000L
         const val FIRST_FRAME_TIMEOUT_MS = 15_000L
-        const val BUFFERING_TIMEOUT_MS = 25_000L
-        const val STALL_TIMEOUT_MS = 12_000L
+        const val BUFFERING_TIMEOUT_MS = 15_000L
+        const val STALL_TIMEOUT_MS = 7_000L
         const val MIN_PROGRESS_MS = 500L
         const val MAX_WATCHDOG_RECOVERY_COUNT = 2
         const val WATCHDOG_RECOVERY_BACKOFF_BASE_MS = 2_000L
         const val WATCHDOG_RECOVERY_BACKOFF_MAX_MS = 8_000L
-        const val ADAPTIVE_MIN_DURATION_FOR_QUALITY_INCREASE_MS = 2_500
-        const val ADAPTIVE_MAX_DURATION_FOR_QUALITY_DECREASE_MS = 1_000
-        const val ADAPTIVE_MIN_DURATION_TO_RETAIN_MS = 2_000
-        const val ADAPTIVE_BANDWIDTH_FRACTION = 0.82f
+        const val ADAPTIVE_MIN_DURATION_FOR_QUALITY_INCREASE_MS = 6_000
+        const val ADAPTIVE_MAX_DURATION_FOR_QUALITY_DECREASE_MS = 2_000
+        const val ADAPTIVE_MIN_DURATION_TO_RETAIN_MS = 3_000
+        const val ADAPTIVE_BANDWIDTH_FRACTION = 0.72f
         const val DEFAULT_LIVE_TARGET_OFFSET_MS = 6_000L
         const val MIN_LIVE_TARGET_OFFSET_MS = 3_000L
         const val MAX_LIVE_TARGET_OFFSET_MS = 10_000L
@@ -1225,6 +1257,61 @@ enum class IptvPlaybackProfile(
  * are visible. Four cells must fit low-end SoCs, so they get a tighter cap,
  * while a two-cell layout can afford the secondary (720p) profile.
  */
+data class IptvBufferProfile(
+    val minBufferMs: Int,
+    val maxBufferMs: Int,
+    val bufferForPlaybackMs: Int,
+    val bufferForPlaybackAfterRebufferMs: Int,
+    val backBufferMs: Int,
+)
+
+/**
+ * Canli IPTV, VOD (film/dizi) ve PiP/MultiView ikincil akislari icin
+ * dengeli tampon surelerini hesaplar.
+ */
+internal fun resolveIptvBufferProfile(
+    profile: IptvPlaybackProfile,
+    isVod: Boolean,
+    targetBufferSeconds: Int,
+    bufferedLivePrimary: Boolean,
+): IptvBufferProfile {
+    if (profile != IptvPlaybackProfile.PRIMARY) {
+        val maxMs = 10_000
+        return IptvBufferProfile(
+            minBufferMs = 6_000,
+            maxBufferMs = maxMs,
+            bufferForPlaybackMs = 1_200,
+            bufferForPlaybackAfterRebufferMs = 2_500,
+            backBufferMs = 5_000,
+        )
+    }
+    val requestedMaxMs = targetBufferSeconds * 1_000
+    if (isVod) {
+        val minMs = 15_000
+        val maxMs = maxOf(requestedMaxMs, 30_000)
+        val startupMs = minOf(2_000, maxMs)
+        val rebufferMs = minOf(4_000, maxMs)
+        return IptvBufferProfile(
+            minBufferMs = maxOf(minMs, startupMs).coerceAtMost(maxMs),
+            maxBufferMs = maxMs,
+            bufferForPlaybackMs = startupMs,
+            bufferForPlaybackAfterRebufferMs = rebufferMs,
+            backBufferMs = 20_000,
+        )
+    }
+    val minMs = 10_000
+    val maxMs = requestedMaxMs.coerceAtLeast(minMs)
+    val startupMs = if (bufferedLivePrimary) minOf(10_000, maxMs) else minOf(1_500, maxMs)
+    val rebufferMs = if (bufferedLivePrimary) minOf(5_000, maxMs) else minOf(3_500, maxMs)
+    return IptvBufferProfile(
+        minBufferMs = maxOf(minMs, startupMs).coerceAtMost(maxMs),
+        maxBufferMs = maxMs,
+        bufferForPlaybackMs = startupMs,
+        bufferForPlaybackAfterRebufferMs = rebufferMs,
+        backBufferMs = 15_000,
+    )
+}
+
 fun gridProfileForCellCount(cellCount: Int): IptvPlaybackProfile = when {
     cellCount >= FOUR_CELL_GRID_STREAMS -> IptvPlaybackProfile.GRID
     else -> IptvPlaybackProfile.SECONDARY
