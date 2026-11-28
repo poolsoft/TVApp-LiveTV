@@ -62,6 +62,9 @@ class IptvWebServerTest {
         assertEquals(401, request("/state").first)
         assertEquals(200, request("/state", token = pair()).first)
     }
+    @Test fun faviconReturnsNoContentWithoutToken() {
+        assertEquals(204, request("/favicon.ico").first)
+    }
     @Test fun pairingCodeHasExactlyFourDigits() {
         assertTrue(server.pairingCode.matches(Regex("[0-9]{4}")))
         assertEquals(200, request("/state", token = pair()).first)

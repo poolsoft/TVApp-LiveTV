@@ -31,7 +31,7 @@ class IptvWebServer(
     val url = "http://${address.hostAddress}:${server.localPort}"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val clients = Collections.synchronizedSet(mutableSetOf<Socket>())
-    private val slots = Semaphore(2)
+    private val slots = Semaphore(8)
     private var badCodes = 0
     private var blockedUntil = 0L
 
@@ -81,6 +81,9 @@ class IptvWebServer(
         }
         val method = request[0]
         val path = request[1]
+        if (method == "GET" && path == "/favicon.ico") {
+            return respond(socket, WebReply(204, "", "image/x-icon"))
+        }
         if (method == "GET" && path == "/") {
             return respond(socket, WebReply(200, page, "text/html; charset=utf-8"))
         }

@@ -87,7 +87,7 @@ tr:hover td{background:#1d252a}
 </style></head><body>
 <header>
   <h1>TVApp IPTV</h1>
-  <div class="nav-tabs" id="navTabs">
+  <div class="nav-tabs" id="navTabs" hidden>
     <button type="button" class="nav-tab active" data-tab="sources" data-label="tabSources"></button>
     <button type="button" class="nav-tab" data-tab="editor" data-label="tabEditor"></button>
   </div>
@@ -160,16 +160,16 @@ tr:hover td{background:#1d252a}
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
       <h2 data-label="editorTitle" style="margin:0"></h2>
       <div class="filter-group">
-        <button type="button" class="filter-btn active" data-filter="all">Tümü</button>
-        <button type="button" class="filter-btn" data-filter="fav">⭐ Favoriler</button>
-        <button type="button" class="filter-btn" data-filter="hidden">👁️ Gizliler</button>
-        <button type="button" class="filter-btn" data-filter="locked">🔒 Kilitliler</button>
+        <button type="button" class="filter-btn active" data-filter="all" data-label="filterAll"></button>
+        <button type="button" class="filter-btn" data-filter="fav" data-label="filterFav"></button>
+        <button type="button" class="filter-btn" data-filter="hidden" data-label="filterHidden"></button>
+        <button type="button" class="filter-btn" data-filter="locked" data-label="filterLocked"></button>
       </div>
     </div>
 
     <div class="toolbar">
       <input type="search" id="editorSearch" placeholder="Kanal adı veya numara ara…">
-      <select id="editorCategorySelect"><option value="ALL">Tüm Kategoriler</option></select>
+      <select id="editorCategorySelect"><option value="ALL" data-label="allCategories"></option></select>
       <select id="editorPageSize" style="max-width:120px">
         <option value="50">50 / sayfa</option>
         <option value="100" selected>100 / sayfa</option>
@@ -179,17 +179,19 @@ tr:hover td{background:#1d252a}
     </div>
 
     <div class="manifest-toolbar" id="editorBatchToolbar" style="margin-bottom:12px">
-      <button type="button" id="batchFavBtn">⭐ Favori Yap</button>
-      <button type="button" id="batchUnfavBtn">☆ Favoriden Çıkar</button>
-      <button type="button" id="batchHideBtn">👁️ Gizle</button>
-      <button type="button" id="batchUnhideBtn">👁️ Gizliliği Kaldır</button>
-      <button type="button" id="batchRemoveBtn" class="btn-delete">✕ Ana Listeden Çıkar</button>
+      <button type="button" id="batchFavBtn" data-label="batchFav"></button>
+      <button type="button" id="batchUnfavBtn" data-label="batchUnfav"></button>
+      <button type="button" id="batchHideBtn" data-label="batchHide"></button>
+      <button type="button" id="batchUnhideBtn" data-label="batchUnhide"></button>
+      <button type="button" id="batchLockBtn" data-label="batchLock"></button>
+      <button type="button" id="batchUnlockBtn" data-label="batchUnlock"></button>
+      <button type="button" id="batchRemoveBtn" class="btn-delete" data-label="batchRemove"></button>
     </div>
 
     <div class="pagination">
-      <button type="button" id="editorPrevPage" disabled>← Önceki</button>
+      <button type="button" id="editorPrevPage" data-label="prevPage" disabled></button>
       <span id="editorPageInfo">Sayfa 1 / 1</span>
-      <button type="button" id="editorNextPage" disabled>Sonraki →</button>
+      <button type="button" id="editorNextPage" data-label="nextPage" disabled></button>
     </div>
 
     <div class="table-container">
@@ -232,7 +234,7 @@ tr:hover td{background:#1d252a}
   </div>
   <div class="toolbar">
     <input type="search" id="selSearch" placeholder="Kanal ara…">
-    <select id="selCategory"><option value="ALL">Tüm Kategoriler</option></select>
+    <select id="selCategory"><option value="ALL" data-label="allCategories"></option></select>
     <select id="selPageSize" style="max-width:120px">
       <option value="50">50 / sayfa</option>
       <option value="100" selected>100 / sayfa</option>
@@ -240,17 +242,17 @@ tr:hover td{background:#1d252a}
       <option value="500">500 / sayfa</option>
     </select>
     <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#bfcbd2;cursor:pointer">
-      <input type="checkbox" id="selOnlySelected" style="width:16px;height:16px"> Sadece Seçililer
+      <input type="checkbox" id="selOnlySelected" style="width:16px;height:16px"> <span data-label="onlySelected"></span>
     </label>
   </div>
   <div class="manifest-toolbar" style="margin-bottom:10px">
-    <button type="button" id="selAllBtn">Filtrelenenleri Ekle</button>
-    <button type="button" id="selNoneBtn">Filtrelenenleri Kaldır</button>
+    <button type="button" id="selAllBtn" data-label="addFiltered"></button>
+    <button type="button" id="selNoneBtn" data-label="removeFiltered"></button>
   </div>
   <div class="pagination">
-    <button type="button" id="selPrevPage" disabled>← Önceki</button>
+    <button type="button" id="selPrevPage" data-label="prevPage" disabled></button>
     <span id="selPageInfo">Sayfa 1 / 1</span>
-    <button type="button" id="selNextPage" disabled>Sonraki →</button>
+    <button type="button" id="selNextPage" data-label="nextPage" disabled></button>
   </div>
   <div class="table-container" style="max-height:380px;overflow-y:auto">
     <table>
@@ -308,6 +310,7 @@ $('pairForm').onsubmit = async e => {
     token = result.token;
     $('code').value = '';
     $('pairing').hidden = true;
+    $('navTabs').hidden = false;
     $('management').hidden = false;
     await poll();
   } catch(e) { status(e.message); }
@@ -371,7 +374,12 @@ $('addForm').onsubmit = async e => {
       data.content = await f.text();
     }
     await command(data);
+    $('name').value = '';
+    $('url').value = '';
+    $('username').value = '';
     $('password').value = '';
+    $('mac').value = '';
+    $('file').value = '';
   } catch(e) { status(e.message); }
 };
 
@@ -586,7 +594,7 @@ function render(sources) {
     };
     actions.append(rename);
 
-    if (s.kind === 'URL') {
+    if (s.canRefresh !== false && s.kind !== 'DOCUMENT') {
       const b = document.createElement('button');
       b.textContent = '↻ ' + L.update;
       b.onclick = () => command({ action: 'update', id: s.id }).catch(e => status(e.message));
@@ -620,6 +628,7 @@ async function poll() {
     status(L.offline);
     $('renameDialog').close();
     $('selectChannelsDialog').close();
+    $('navTabs').hidden = true;
     $('management').hidden = true;
     $('pairing').hidden = false;
     token = '';
@@ -642,7 +651,7 @@ async function openChannelSelection(source) {
     selCat.replaceChildren();
     const optAll = document.createElement('option');
     optAll.value = 'ALL';
-    optAll.textContent = 'Tüm Kategoriler';
+    optAll.textContent = L.allCategories || 'Tüm Kategoriler';
     selCat.append(optAll);
     if (res.categories) {
       res.categories.forEach(cat => {
@@ -659,6 +668,7 @@ async function openChannelSelection(source) {
 }
 
 $('selectChannelsClose').onclick = () => $('selectChannelsDialog').close();
+$('selectChannelsDialog').addEventListener('close', () => { poll(); });
 
 async function loadSelectionPage() {
   if (!selSourceId) return;
@@ -695,7 +705,11 @@ function renderSelectionTable(channels) {
 
   if (!channels.length) {
     const tr = document.createElement('tr');
-    tr.innerHTML = '<td colspan="3" style="text-align:center;padding:20px;color:#a0b1bc">Kanal bulunamadı.</td>';
+    const td = document.createElement('td');
+    td.colSpan = 3;
+    td.style.cssText = 'text-align:center;padding:20px;color:#a0b1bc';
+    td.textContent = L.noChannelsFound || 'Kanal bulunamadı.';
+    tr.append(td);
     tbody.append(tr);
     return;
   }
@@ -807,7 +821,7 @@ async function loadEditorCategories() {
     selCat.replaceChildren();
     const optAll = document.createElement('option');
     optAll.value = 'ALL';
-    optAll.textContent = 'Tüm Kategoriler';
+    optAll.textContent = L.allCategories || 'Tüm Kategoriler';
     selCat.append(optAll);
     if (res.categories) {
       res.categories.forEach(cat => {
@@ -852,7 +866,11 @@ function renderEditorTable(channels) {
 
   if (!channels.length) {
     const tr = document.createElement('tr');
-    tr.innerHTML = '<td colspan="6" style="text-align:center;padding:24px;color:#a0b1bc">Kanal bulunamadı.</td>';
+    const td = document.createElement('td');
+    td.colSpan = 6;
+    td.style.cssText = 'text-align:center;padding:24px;color:#a0b1bc';
+    td.textContent = L.noChannelsFound || 'Kanal bulunamadı.';
+    tr.append(td);
     tbody.append(tr);
     return;
   }
@@ -889,6 +907,7 @@ function renderEditorTable(channels) {
       if (val > 0) {
         try {
           await request('/command', { action: 'editor_update_channel', key: ch.key, customNumber: val });
+          status(L.savedToast || 'Kaydedildi');
         } catch(e) { status(e.message); }
       }
     };
@@ -907,6 +926,7 @@ function renderEditorTable(channels) {
       if (val) {
         try {
           await request('/command', { action: 'editor_update_channel', key: ch.key, customName: val });
+          status(L.savedToast || 'Kaydedildi');
         } catch(e) { status(e.message); }
       }
     };
@@ -1043,6 +1063,8 @@ $('batchFavBtn').onclick = () => batchEditorAction({ favorite: true }, '%d kanal
 $('batchUnfavBtn').onclick = () => batchEditorAction({ favorite: false }, '%d kanal favorilerden çıkarılsın mı?');
 $('batchHideBtn').onclick = () => batchEditorAction({ hidden: true }, '%d kanal gizlensin mi?');
 $('batchUnhideBtn').onclick = () => batchEditorAction({ hidden: false }, '%d kanalın gizliliği kaldırılsın mı?');
+$('batchLockBtn').onclick = () => batchEditorAction({ locked: true }, '%d kanal kilitlensin mi?');
+$('batchUnlockBtn').onclick = () => batchEditorAction({ locked: false }, '%d kanalın kilidi açılsın mı?');
 $('batchRemoveBtn').onclick = () => batchEditorAction({ removeFromMain: true }, '%d IPTV kanalı ana listeden çıkarılsın mı?');
 
 document.querySelectorAll('.filter-btn').forEach(btn => {

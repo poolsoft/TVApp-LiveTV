@@ -5,17 +5,22 @@
             <size
                 android:width="320dp"
                 android:height="180dp" />
-            <solid android:color="#0B2530" />
-            <corners android:radius="8dp" />
+            <gradient
+                android:angle="135"
+                android:startColor="#0018B8"
+                android:centerColor="#030B58"
+                android:endColor="#020624"
+                android:type="linear" />
+            <corners android:radius="12dp" />
             <stroke
-                android:width="2dp"
-                android:color="#35D0BA" />
+                android:width="1.5dp"
+                android:color="#4D59BAFF" />
         </shape>
     </item>
 
     <item
-        android:width="96dp"
-        android:height="96dp"
+        android:width="104dp"
+        android:height="104dp"
         android:drawable="@drawable/ic_app_launcher"
         android:gravity="center" />
 </layer-list>

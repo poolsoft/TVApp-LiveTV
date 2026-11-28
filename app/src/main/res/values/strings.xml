@@ -995,4 +995,23 @@
     <string name="settings_desc_launch_boot">Televizyon açıldığında TVApp uygulamasını otomatik başlatır</string>
     <string name="settings_desc_debug_log">Tanılama ve sorun giderme için ayrıntılı çalışma günlüğü tutar</string>
     <string name="settings_desc_subtitles">Uygun yayınlarda altyazıları varsayılan olarak etkinleştirir</string>
+    <string name="web_filter_all">Tümü</string>
+    <string name="web_filter_fav">⭐ Favoriler</string>
+    <string name="web_filter_hidden">👁️ Gizliler</string>
+    <string name="web_filter_locked">🔒 Kilitliler</string>
+    <string name="web_all_categories">Tüm Kategoriler</string>
+    <string name="web_only_selected">Sadece Seçililer</string>
+    <string name="web_add_filtered">Filtrelenenleri Ekle</string>
+    <string name="web_remove_filtered">Filtrelenenleri Kaldır</string>
+    <string name="web_batch_fav">⭐ Favori Yap</string>
+    <string name="web_batch_unfav">☆ Favoriden Çıkar</string>
+    <string name="web_batch_hide">👁️ Gizle</string>
+    <string name="web_batch_unhide">👁️ Gizliliği Kaldır</string>
+    <string name="web_batch_lock">🔒 Kilitle</string>
+    <string name="web_batch_unlock">🔓 Kilidi Aç</string>
+    <string name="web_batch_remove">✕ Ana Listeden Çıkar</string>
+    <string name="web_prev_page">← Önceki</string>
+    <string name="web_next_page">Sonraki →</string>
+    <string name="web_saved_toast">Kaydedildi</string>
+    <string name="web_no_channels_found">Kanal bulunamadı.</string>
 </resources>

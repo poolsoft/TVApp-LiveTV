@@ -1,52 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Modern Koyu Gradyan Zemin (Tüm TV launcher arkaplanlarında belirgin kontrast) -->
+    <!-- Derin Safir / Gece Mavisi Gradyan Zemin -->
     <item>
         <shape android:shape="rectangle">
             <size android:width="108dp" android:height="108dp" />
             <gradient
                 android:angle="135"
-                android:startColor="#1E293B"
-                android:centerColor="#0F172A"
-                android:endColor="#020617"
+                android:startColor="#0018B8"
+                android:centerColor="#030B58"
+                android:endColor="#020624"
                 android:type="linear" />
             <corners android:radius="24dp" />
-            <stroke
-                android:width="2.5dp"
-                android:color="#00E5FF" />
         </shape>
     </item>
 
-    <!-- Klasik TV İkonu - Renklendirilmiş & Katmanlı -->
+    <!-- Modern Yuvarlatilmis TV Cercevesi, Stand ve TV Tipografisi -->
     <item
-        android:width="64dp"
-        android:height="64dp"
+        android:width="74dp"
+        android:height="74dp"
         android:gravity="center">
         <vector
-            android:width="64dp"
-            android:height="64dp"
-            android:viewportWidth="24"
-            android:viewportHeight="24">
+            android:width="74dp"
+            android:height="74dp"
+            android:viewportWidth="100"
+            android:viewportHeight="100">
 
-            <!-- TV Ekran İçi Dolgusu (Canlı Okyanus Mavisi) -->
+            <!-- TV Cercevesi -->
             <path
-                android:fillColor="#0284C7"
-                android:pathData="M3,8 h18 v12 H3 z" />
+                android:fillColor="#00000000"
+                android:strokeColor="#FFFFFFFF"
+                android:strokeWidth="6.2"
+                android:pathData="M21,21 H79 A9,9 0 0,1 88,30 V64 A9,9 0 0,1 79,73 H21 A9,9 0 0,1 12,64 V30 A9,9 0 0,1 21,21 Z" />
 
-            <!-- Ekran İçi Işıltı / Canlı Oynat İkonu -->
+            <!-- Minimal Alt Stand -->
             <path
-                android:fillColor="#00E5FF"
-                android:pathData="M10,10.5 L16,14 L10,17.5 Z" />
+                android:fillColor="#00000000"
+                android:strokeColor="#FFFFFFFF"
+                android:strokeWidth="6.2"
+                android:strokeLineCap="round"
+                android:pathData="M29,82 H71" />
 
-            <!-- Canlı Neon Antenler -->
+            <!-- T Harfi -->
             <path
-                android:fillColor="#00E5FF"
-                android:pathData="M13.41,6 l3.29,-3.29 L16,2 l-4,4 -4,-4 -0.71,0.71 L10.59,6 Z" />
+                android:fillColor="#FFFFFFFF"
+                android:pathData="M25,34 H47 V40 H39 V59 H33 V40 H25 Z" />
 
-            <!-- Klasik TV Dış Kasası ve Ekran Çerçevesi (Beyaz/Açık Gri) -->
+            <!-- V Harfi -->
             <path
-                android:fillColor="#F8FAFC"
-                android:pathData="M21,6 h-7.59 l3.29,-3.29 L16,2 l-4,4 -4,-4 -0.71,0.71 L10.59,6 H3 c-1.1,0 -2,0.89 -2,2 v12 c0,1.1 0.9,2 2,2 h18 c1.1,0 2,-0.9 2,-2 V8 c0,-1.11 -0.9,-2 -2,-2 z m0,14 H3 V8 h18 v12 z" />
+                android:fillColor="#FFFFFFFF"
+                android:pathData="M51,34 H58 L64,51 L70,34 H77 L67.5,59 H60.5 Z" />
         </vector>
     </item>
 </layer-list>

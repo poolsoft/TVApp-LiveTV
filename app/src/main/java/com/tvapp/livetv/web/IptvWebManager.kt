@@ -97,6 +97,7 @@ internal class IptvWebManager(
                 rows.put(JSONObject().put("id", source.id).put("name", source.name)
                     .put("kind", source.kind).put("enabled", source.enabled).put("channels", summary.channelCount)
                     .put("selected", summary.selectedChannelCount).put("updated", source.lastUpdatedAt)
+                    .put("canRefresh", source.kind != IptvRepository.KIND_DOCUMENT)
                     .put("url", if (source.kind == IptvRepository.KIND_URL) source.location else ""))
             }
             return WebReply(200, JSONObject().put("sources", rows).put("busy", operationGate.isBusy).put("message", message).toString())
@@ -448,7 +449,7 @@ internal class IptvWebManager(
                 repository.rename(source, data.getString("name"))
                 return context.getString(R.string.iptv_source_renamed)
             }
-            require(source.kind == IptvRepository.KIND_URL)
+            require(source.kind != IptvRepository.KIND_DOCUMENT)
             repository.refresh(source, progress)
         }
         return context.getString(R.string.iptv_source_import_complete, imported.sourceName, imported.channelCount)
@@ -530,6 +531,26 @@ internal class IptvWebManager(
             "selectChannels" to R.string.web_select_channels,
             "selectChannelsTitle" to R.string.web_select_channels_title,
             "editorTitle" to R.string.web_channel_editor_title,
+            "GITHUB" to R.string.import_github_manifest,
+            "filterAll" to R.string.web_filter_all,
+            "filterFav" to R.string.web_filter_fav,
+            "filterHidden" to R.string.web_filter_hidden,
+            "filterLocked" to R.string.web_filter_locked,
+            "allCategories" to R.string.web_all_categories,
+            "onlySelected" to R.string.web_only_selected,
+            "addFiltered" to R.string.web_add_filtered,
+            "removeFiltered" to R.string.web_remove_filtered,
+            "batchFav" to R.string.web_batch_fav,
+            "batchUnfav" to R.string.web_batch_unfav,
+            "batchHide" to R.string.web_batch_hide,
+            "batchUnhide" to R.string.web_batch_unhide,
+            "batchLock" to R.string.web_batch_lock,
+            "batchUnlock" to R.string.web_batch_unlock,
+            "batchRemove" to R.string.web_batch_remove,
+            "prevPage" to R.string.web_prev_page,
+            "nextPage" to R.string.web_next_page,
+            "savedToast" to R.string.web_saved_toast,
+            "noChannelsFound" to R.string.web_no_channels_found,
         )
     }
 }

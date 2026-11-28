@@ -995,4 +995,23 @@
     <string name="settings_desc_launch_boot">Automatically launches TVApp when the TV boots</string>
     <string name="settings_desc_debug_log">Records detailed runtime diagnostics for troubleshooting</string>
     <string name="settings_desc_subtitles">Enables subtitles by default when available in the stream</string>
+    <string name="web_filter_all">All</string>
+    <string name="web_filter_fav">⭐ Favorites</string>
+    <string name="web_filter_hidden">👁️ Hidden</string>
+    <string name="web_filter_locked">🔒 Locked</string>
+    <string name="web_all_categories">All Categories</string>
+    <string name="web_only_selected">Selected Only</string>
+    <string name="web_add_filtered">Add Filtered</string>
+    <string name="web_remove_filtered">Remove Filtered</string>
+    <string name="web_batch_fav">⭐ Set Favorite</string>
+    <string name="web_batch_unfav">☆ Unfavorite</string>
+    <string name="web_batch_hide">👁️ Hide</string>
+    <string name="web_batch_unhide">👁️ Unhide</string>
+    <string name="web_batch_lock">🔒 Lock</string>
+    <string name="web_batch_unlock">🔓 Unlock</string>
+    <string name="web_batch_remove">✕ Remove from Main</string>
+    <string name="web_prev_page">← Previous</string>
+    <string name="web_next_page">Next →</string>
+    <string name="web_saved_toast">Saved</string>
+    <string name="web_no_channels_found">No channels found.</string>
 </resources>

@@ -562,11 +562,11 @@
         <LinearLayout
             android:id="@+id/channel_actions"
             android:layout_width="match_parent"
-            android:layout_height="92dp"
+            android:layout_height="64dp"
             android:gravity="center"
             android:orientation="horizontal"
             android:paddingHorizontal="8dp"
-            android:paddingBottom="8dp">
+            android:paddingBottom="6dp">
 
             <LinearLayout
                 android:id="@+id/channel_action_red"
@@ -579,9 +579,8 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:gravity="center"
                 android:orientation="vertical">
-                <View android:layout_width="34dp" android:layout_height="3dp" android:layout_marginBottom="6dp" android:background="@drawable/key_red_line" />
-                <View android:layout_width="17dp" android:layout_height="17dp" android:background="@drawable/key_red" />
-                <TextView android:id="@+id/red_action_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="7dp" android:text="@string/edit_short" android:textColor="@color/text_primary" android:textSize="11sp" />
+                <View android:layout_width="34dp" android:layout_height="4dp" android:layout_marginBottom="8dp" android:background="@drawable/key_red_line" />
+                <TextView android:id="@+id/red_action_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/edit_short" android:textColor="@color/text_primary" android:textSize="11sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -595,9 +594,8 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:gravity="center"
                 android:orientation="vertical">
-                <View android:layout_width="34dp" android:layout_height="3dp" android:layout_marginBottom="6dp" android:background="@drawable/key_green_line" />
-                <View android:layout_width="17dp" android:layout_height="17dp" android:background="@drawable/key_green" />
-                <TextView android:id="@+id/green_action_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="7dp" android:text="@string/audio" android:textColor="@color/text_primary" android:textSize="11sp" />
+                <View android:layout_width="34dp" android:layout_height="4dp" android:layout_marginBottom="8dp" android:background="@drawable/key_green_line" />
+                <TextView android:id="@+id/green_action_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/audio" android:textColor="@color/text_primary" android:textSize="11sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -611,9 +609,8 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:gravity="center"
                 android:orientation="vertical">
-                <View android:layout_width="34dp" android:layout_height="3dp" android:layout_marginBottom="6dp" android:background="@drawable/key_yellow_line" />
-                <View android:layout_width="17dp" android:layout_height="17dp" android:background="@drawable/key_yellow" />
-                <TextView android:id="@+id/yellow_action_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="7dp" android:text="@string/subtitle" android:textColor="@color/text_primary" android:textSize="11sp" />
+                <View android:layout_width="34dp" android:layout_height="4dp" android:layout_marginBottom="8dp" android:background="@drawable/key_yellow_line" />
+                <TextView android:id="@+id/yellow_action_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/subtitle" android:textColor="@color/text_primary" android:textSize="11sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -627,9 +624,8 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:gravity="center"
                 android:orientation="vertical">
-                <View android:layout_width="34dp" android:layout_height="3dp" android:layout_marginBottom="6dp" android:background="@drawable/key_blue_line" />
-                <View android:layout_width="17dp" android:layout_height="17dp" android:background="@drawable/key_blue" />
-                <TextView android:id="@+id/blue_action_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="7dp" android:text="@string/iptv_library_short" android:textColor="@color/text_primary" android:textSize="11sp" />
+                <View android:layout_width="34dp" android:layout_height="4dp" android:layout_marginBottom="8dp" android:background="@drawable/key_blue_line" />
+                <TextView android:id="@+id/blue_action_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/iptv_library_short" android:textColor="@color/text_primary" android:textSize="11sp" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
