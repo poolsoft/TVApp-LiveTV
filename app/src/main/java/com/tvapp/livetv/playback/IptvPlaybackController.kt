@@ -323,8 +323,9 @@ class IptvPlaybackController(
             setEnableDecoderFallback(true)
             // Donanim MediaCodec oncelikli; cihaz desteklemezse (orn. AC-3/EAC-3/DTS)
             // Jellyfin FFmpeg ses uzantisi veya yazilim cozucuye otomatik duser.
+            // Media3 API 31+ icin asenkron MediaCodec kuyrugunu zaten otomatik acar;
+            // API 30 TV SoC uyumlulugu icin zorla etkinlestirme yapilmaz.
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-            forceEnableMediaCodecAsynchronousQueueing()
         }
         val bufferedPrimary = bufferedLiveEnabled() && profile == IptvPlaybackProfile.PRIMARY
         val bufferProfile = resolveIptvBufferProfile(
@@ -360,7 +361,6 @@ class IptvPlaybackController(
             .setBandwidthMeter(bandwidthMeter)
             .setTrackSelector(selector)
             .setLoadControl(loadControl)
-            .setWakeMode(C.WAKE_MODE_NETWORK)
             .setHandleAudioBecomingNoisy(profile == IptvPlaybackProfile.PRIMARY)
             .setAudioAttributes(audioAttributes, profile == IptvPlaybackProfile.PRIMARY)
             .build().also { created ->

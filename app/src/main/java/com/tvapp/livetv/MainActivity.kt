@@ -756,7 +756,12 @@ class MainActivity : TvRemoteActivity() {
                     tifRecoveryJob?.cancel()
                     tifRecoveryRetunedKey = null
                     recordTuneReady(channel)
-                } else if (!channel.isRadioChannel() && tifRecoveryRetunedKey != channel.sourceKey) {
+                } else if (
+                    !channel.isRadioChannel() &&
+                    !channel.encrypted &&
+                    reason != android.media.tv.TvInputManager.VIDEO_UNAVAILABLE_REASON_AUDIO_ONLY &&
+                    tifRecoveryRetunedKey != channel.sourceKey
+                ) {
                     // Zayif sinyal veya kilitlenemeyen TUNING durumunda bir kez guvenli re-tune dene.
                     tifRecoveryJob?.cancel()
                     val targetKey = channel.sourceKey
@@ -1481,6 +1486,20 @@ class MainActivity : TvRemoteActivity() {
         activePassthroughInputId = null
         currentPlaybackUsesIptvLibrary = !recordHistory
         currentChannel = channel
+        // Hide the old channel's video behind a black layer; the infobar above
+        // it stays readable. If this tune renders nothing, the failure/error
+        // paths end the blackout instead of leaving a permanent black screen.
+        val preparingStatus = if (vodMode || channel.isVodContent()) {
+            val title = vodPlayerOverlayController?.getPendingTitle()
+                ?: channel.displayName.takeIf { it.isNotBlank() }
+                ?: getString(R.string.iptv_library_vod)
+            getString(R.string.iptv_playback_status, title, getString(R.string.iptv_connecting))
+        } else {
+            null
+        }
+        // Siyah perdeyi ve onceki oturumun sesini kapatma islemini yeni TIF tune
+        // cagrisindan once yap ki yeni tvView.tune() oturumu uzerine setStreamVolume binmesin.
+        startBlackout(preparingStatus)
         // TIF kanalina gecerken donanim tuner'ini UI/EPG/gecmis islemlerinden once
         // hemen baslat; onceki kanal zaten TIF ise gereksiz IPTV durdurmasini atla.
         var earlyTifTuneError: Throwable? = null
@@ -1499,18 +1518,6 @@ class MainActivity : TvRemoteActivity() {
                 playback.play(channel)
             }.exceptionOrNull()
         }
-        // Hide the old channel's video behind a black layer; the infobar above
-        // it stays readable. If this tune renders nothing, the failure/error
-        // paths end the blackout instead of leaving a permanent black screen.
-        val preparingStatus = if (vodMode || channel.isVodContent()) {
-            val title = vodPlayerOverlayController?.getPendingTitle()
-                ?: channel.displayName.takeIf { it.isNotBlank() }
-                ?: getString(R.string.iptv_library_vod)
-            getString(R.string.iptv_playback_status, title, getString(R.string.iptv_connecting))
-        } else {
-            null
-        }
-        startBlackout(preparingStatus)
         if (!channel.iptvContentType.equals("CATCHUP", ignoreCase = true)) {
             catchUpReturnChannel = null
         }
