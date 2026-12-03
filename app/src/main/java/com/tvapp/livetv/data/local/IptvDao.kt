@@ -460,6 +460,9 @@ interface IptvDao {
     @Query("DELETE FROM iptv_channels WHERE sourceId = :sourceId")
     suspend fun deleteChannelsForSource(sourceId: Long)
 
+    @Query("DELETE FROM iptv_channels WHERE sourceKey IN (:sourceKeys)")
+    suspend fun deleteChannelsByKeys(sourceKeys: List<String>): Int
+
     @Query("UPDATE iptv_channels SET selected = 0 WHERE sourceId = :sourceId")
     suspend fun clearSelectedChannels(sourceId: Long)
 

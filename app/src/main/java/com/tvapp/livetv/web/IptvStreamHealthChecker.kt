@@ -51,6 +51,7 @@ internal fun classifyHttpProbeStatus(httpCode: Int): StreamHealthStatus =
 internal class IptvStreamHealthChecker {
     private val probeClient = IptvDataSourceFactory.createProbeClient()
     private val results = ConcurrentHashMap<String, StreamHealthResult>()
+    private val hostLocks = ConcurrentHashMap<String, Semaphore>()
     private val runningFlag = AtomicBoolean(false)
     private val totalCount = AtomicInteger(0)
     private val checkedCount = AtomicInteger(0)
@@ -59,6 +60,15 @@ internal class IptvStreamHealthChecker {
     private var checkJob: Job? = null
 
     fun resultFor(sourceKey: String): StreamHealthResult? = results[sourceKey]
+
+    fun allBrokenKeys(): Set<String> = results.entries
+        .filter { it.value.status == StreamHealthStatus.BROKEN || it.value.status == StreamHealthStatus.TIMEOUT }
+        .mapTo(HashSet()) { it.key }
+
+    fun brokenKeysFor(keys: Collection<String>): List<String> = keys.filter { key ->
+        val status = results[key]?.status
+        status == StreamHealthStatus.BROKEN || status == StreamHealthStatus.TIMEOUT
+    }
 
     fun snapshot(): StreamHealthSnapshot = StreamHealthSnapshot(
         running = runningFlag.get(),
@@ -89,11 +99,11 @@ internal class IptvStreamHealthChecker {
 
         checkJob = scope.launch(Dispatchers.IO) {
             try {
-                val semaphore = Semaphore(MAX_CONCURRENT_PROBES)
+                val globalSemaphore = Semaphore(MAX_CONCURRENT_PROBES)
                 coroutineScope {
                     distinctKeys.map { key ->
                         async {
-                            semaphore.withPermit {
+                            globalSemaphore.withPermit {
                                 val channel = lookup(key)
                                 val outcome = if (channel == null) {
                                     StreamHealthResult(
@@ -104,7 +114,14 @@ internal class IptvStreamHealthChecker {
                                         checkedAt = System.currentTimeMillis(),
                                     )
                                 } else {
-                                    probeStream(channel)
+                                    val host = runCatching { Uri.parse(channel.uri).host.orEmpty().lowercase() }
+                                        .getOrDefault("")
+                                    if (host.isNotEmpty()) {
+                                        val hostSemaphore = hostLocks.getOrPut(host) { Semaphore(1) }
+                                        hostSemaphore.withPermit { probeStream(channel) }
+                                    } else {
+                                        probeStream(channel)
+                                    }
                                 }
                                 results[key] = outcome
                                 checkedCount.incrementAndGet()
@@ -173,48 +190,73 @@ internal class IptvStreamHealthChecker {
             return if (method == "HEAD") builder.head().build() else builder.get().build()
         }
 
-        return@withContext try {
-            val headResponse = probeClient.newCall(buildRequest("HEAD")).execute()
-            val headCode = headResponse.code
-            headResponse.close()
-
-            if (headCode in 200..299) {
-                StreamHealthResult(channel.sourceKey, StreamHealthStatus.WORKING, headCode, "HTTP $headCode", now)
-            } else if (headCode in listOf(400, 403, 405, 501)) {
-                val getResponse = probeClient.newCall(buildRequest("GET", "bytes=0-1023")).execute()
-                val getCode = getResponse.code
-                runCatching { getResponse.body?.byteStream()?.read() }
-                getResponse.close()
-                val status = classifyHttpProbeStatus(getCode)
-                StreamHealthResult(channel.sourceKey, status, getCode, "HTTP $getCode", now)
-            } else {
-                StreamHealthResult(channel.sourceKey, StreamHealthStatus.BROKEN, headCode, "HTTP $headCode", now)
+        fun executeGet(rangeHeader: String?): Pair<Int, IOException?> {
+            return try {
+                val response = probeClient.newCall(buildRequest("GET", rangeHeader)).execute()
+                val code = response.code
+                if (code in 200..299) {
+                    runCatching { response.body?.byteStream()?.read() }
+                }
+                response.close()
+                code to null
+            } catch (error: IOException) {
+                -1 to error
             }
-        } catch (_: SocketTimeoutException) {
-            StreamHealthResult(channel.sourceKey, StreamHealthStatus.TIMEOUT, null, "Timeout", now)
-        } catch (_: InterruptedIOException) {
-            StreamHealthResult(channel.sourceKey, StreamHealthStatus.TIMEOUT, null, "Timeout", now)
-        } catch (error: IOException) {
-            StreamHealthResult(
-                channel.sourceKey,
-                StreamHealthStatus.BROKEN,
-                null,
-                error.javaClass.simpleName,
-                now,
-            )
-        } catch (error: Exception) {
-            StreamHealthResult(
-                channel.sourceKey,
-                StreamHealthStatus.BROKEN,
-                null,
-                error.javaClass.simpleName,
-                now,
-            )
         }
+
+        fun classifyException(error: Throwable): StreamHealthResult = when (error) {
+            is SocketTimeoutException, is InterruptedIOException ->
+                StreamHealthResult(channel.sourceKey, StreamHealthStatus.TIMEOUT, null, "Timeout", now)
+            else ->
+                StreamHealthResult(channel.sourceKey, StreamHealthStatus.BROKEN, null, error.javaClass.simpleName, now)
+        }
+
+        val headOutcome = runCatching {
+            val headResponse = probeClient.newCall(buildRequest("HEAD")).execute()
+            val code = headResponse.code
+            headResponse.close()
+            code
+        }
+
+        val headCode = headOutcome.getOrNull()
+        if (headCode != null && headCode in 200..299) {
+            return@withContext StreamHealthResult(channel.sourceKey, StreamHealthStatus.WORKING, headCode, "HTTP $headCode", now)
+        }
+
+        val headError = headOutcome.exceptionOrNull()
+        if (headError is SocketTimeoutException || headError is InterruptedIOException) {
+            return@withContext classifyException(headError)
+        }
+
+        val shouldFallbackToGet = headCode == null || headCode in listOf(400, 403, 405, 501)
+        if (!shouldFallbackToGet && headCode != null) {
+            return@withContext StreamHealthResult(channel.sourceKey, StreamHealthStatus.BROKEN, headCode, "HTTP $headCode", now)
+        }
+
+        val (rangeCode, rangeError) = executeGet("bytes=0-1023")
+        if (rangeCode in 200..299) {
+            return@withContext StreamHealthResult(channel.sourceKey, StreamHealthStatus.WORKING, rangeCode, "HTTP $rangeCode", now)
+        }
+        if (rangeError is SocketTimeoutException || rangeError is InterruptedIOException) {
+            return@withContext classifyException(rangeError)
+        }
+
+        if (rangeError != null || rangeCode in listOf(400, 416, 403)) {
+            val (plainCode, plainError) = executeGet(null)
+            if (plainCode in 200..299) {
+                return@withContext StreamHealthResult(channel.sourceKey, StreamHealthStatus.WORKING, plainCode, "HTTP $plainCode", now)
+            }
+            if (plainError != null) {
+                return@withContext classifyException(plainError)
+            }
+            return@withContext StreamHealthResult(channel.sourceKey, StreamHealthStatus.BROKEN, plainCode, "HTTP $plainCode", now)
+        }
+
+        return@withContext StreamHealthResult(channel.sourceKey, StreamHealthStatus.BROKEN, rangeCode, "HTTP $rangeCode", now)
     }
 
     private companion object {
-        const val MAX_CONCURRENT_PROBES = 4
+        const val MAX_CONCURRENT_PROBES = 3
         const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 11; Android TV) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"

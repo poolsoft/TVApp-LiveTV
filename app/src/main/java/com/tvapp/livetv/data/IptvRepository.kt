@@ -270,6 +270,17 @@ class IptvRepository(context: Context) {
         }
     }
 
+    suspend fun deleteChannels(sourceKeys: List<String>): Int {
+        if (sourceKeys.isEmpty()) return 0
+        val deleted = database.withTransaction {
+            sourceKeys.distinct().chunked(SELECTION_UPDATE_CHUNK_SIZE).sumOf { chunk ->
+                dao.deleteChannelsByKeys(chunk)
+            }
+        }
+        if (deleted > 0) notifySharedChannelsChanged()
+        return deleted
+    }
+
     /** Keyset-paged VOD/catalog window: `originalIndex >= fromIndex`. Prefer this
      *  over OFFSET paging — SQLite scans the index instead of skipping rows. */
     suspend fun libraryLiveChannelsPageFrom(

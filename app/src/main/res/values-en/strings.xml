@@ -1025,4 +1025,10 @@
     <string name="web_health_broken">Broken</string>
     <string name="web_health_timeout">Timeout</string>
     <string name="web_health_progress">Checked: %1$d / %2$d · 🟢 %3$d · 🔴 %4$d</string>
+    <string name="web_filter_working">🟢 Working</string>
+    <string name="web_health_filter_all">All Statuses</string>
+    <string name="web_health_filter_unchecked">⚪ Unchecked</string>
+    <string name="web_delete_broken">🗑️ Delete Broken</string>
+    <string name="web_batch_delete_catalog">🗑️ Delete from Catalog</string>
+    <string name="web_order_saved">Order saved</string>
 </resources>

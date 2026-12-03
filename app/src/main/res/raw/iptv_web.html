@@ -90,6 +90,10 @@ tr:hover td{background:#1d252a}
 .health-timeout{background:#4d3a18;color:#ffd782;border:1px solid #826229}
 .health-unknown{background:#222b31;color:#8fa3b0;border:1px solid #38434b}
 .health-bar{padding:8px 12px;border-radius:6px;background:#1a2329;border:1px solid #2e404a;color:#92d9f8;font-size:12.5px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.drag-handle{cursor:grab;color:#7e93a0;font-size:16px;user-select:none;padding:2px 6px}
+.drag-handle:active{cursor:grabbing;color:#59baff}
+tr.dragging{opacity:.45;background:#1d313d}
+tr.drag-over td{border-top:2px solid #59baff!important}
 </style></head><body>
 <header>
   <h1>TVApp IPTV</h1>
@@ -170,6 +174,7 @@ tr:hover td{background:#1d252a}
         <button type="button" class="filter-btn" data-filter="fav" data-label="filterFav"></button>
         <button type="button" class="filter-btn" data-filter="hidden" data-label="filterHidden"></button>
         <button type="button" class="filter-btn" data-filter="locked" data-label="filterLocked"></button>
+        <button type="button" class="filter-btn" data-filter="working" data-label="filterWorking"></button>
         <button type="button" class="filter-btn" data-filter="broken" data-label="filterBroken"></button>
       </div>
     </div>
@@ -195,6 +200,7 @@ tr:hover td{background:#1d252a}
       <button type="button" id="batchLockBtn" data-label="batchLock"></button>
       <button type="button" id="batchUnlockBtn" data-label="batchUnlock"></button>
       <button type="button" id="batchRemoveBtn" class="btn-delete" data-label="batchRemove"></button>
+      <button type="button" id="batchDeleteCatalogBtn" class="btn-delete" data-label="batchDeleteCatalog"></button>
     </div>
     <div id="edHealthBar" class="health-bar" hidden><span id="edHealthText"></span></div>
 
@@ -208,6 +214,7 @@ tr:hover td{background:#1d252a}
       <table>
         <thead>
           <tr>
+            <th style="width:32px;text-align:center"></th>
             <th style="width:40px;text-align:center"><input type="checkbox" id="editorSelectAllPage" title="Sayfadaki Tümünü Seç" style="width:16px;height:16px;cursor:pointer"></th>
             <th style="width:70px">No</th>
             <th>Kanal Adı</th>
@@ -246,6 +253,12 @@ tr:hover td{background:#1d252a}
   <div class="toolbar">
     <input type="search" id="selSearch" placeholder="Kanal ara…">
     <select id="selCategory"><option value="ALL" data-label="allCategories"></option></select>
+    <select id="selHealthFilter" style="max-width:170px">
+      <option value="all" data-label="healthFilterAll"></option>
+      <option value="working" data-label="filterWorking"></option>
+      <option value="broken" data-label="filterBroken"></option>
+      <option value="unchecked" data-label="healthFilterUnchecked"></option>
+    </select>
     <select id="selPageSize" style="max-width:120px">
       <option value="50">50 / sayfa</option>
       <option value="100" selected>100 / sayfa</option>
@@ -261,6 +274,7 @@ tr:hover td{background:#1d252a}
     <button type="button" id="selHealthStopBtn" data-label="healthStop" hidden></button>
     <button type="button" id="selAllBtn" data-label="addFiltered"></button>
     <button type="button" id="selNoneBtn" data-label="removeFiltered"></button>
+    <button type="button" id="selDeleteBrokenBtn" class="btn-delete" data-label="deleteBroken"></button>
   </div>
   <div id="selHealthBar" class="health-bar" hidden><span id="selHealthText"></span></div>
   <div class="pagination">
@@ -293,6 +307,7 @@ let activeTab = 'sources';
 // Channel Selector state
 let selSourceId = null, selPage = 0, selTotal = 0, selPageSize = 100, currentSelChannels = [];
 let selSearchDebounce = null;
+let draggedEditorKey = null;
 
 // Editor state
 let edPage = 0, edTotal = 0, edPageSize = 100, edFilter = 'all', edDebounce = null, edSelectedKeys = new Set(), currentEdChannels = [];
@@ -743,6 +758,7 @@ async function openChannelSelection(source) {
   selPage = 0;
   $('selectChannelsTitle').textContent = source.name + ' · ' + (L.selectChannelsTitle || 'Kanal Seçimi');
   $('selSearch').value = '';
+  $('selHealthFilter').value = 'all';
   $('selOnlySelected').checked = false;
 
   // Load categories
@@ -776,6 +792,7 @@ async function loadSelectionPage() {
   const q = $('selSearch').value.trim();
   const cat = $('selCategory').value;
   const selOnly = $('selOnlySelected').checked;
+  const healthFilter = $('selHealthFilter').value || 'all';
   selPageSize = parseInt($('selPageSize').value, 10) || 100;
 
   try {
@@ -785,6 +802,7 @@ async function loadSelectionPage() {
       category: cat,
       query: q,
       selectedOnly: selOnly,
+      healthFilter: healthFilter,
       page: selPage,
       pageSize: selPageSize
     });
@@ -887,6 +905,7 @@ $('selSearch').oninput = () => {
   selSearchDebounce = setTimeout(() => { selPage = 0; loadSelectionPage(); }, 300);
 };
 $('selCategory').onchange = () => { selPage = 0; loadSelectionPage(); };
+$('selHealthFilter').onchange = () => { selPage = 0; loadSelectionPage(); };
 $('selOnlySelected').onchange = () => { selPage = 0; loadSelectionPage(); };
 
 // Bulk selection on filtered channels
@@ -972,7 +991,7 @@ function renderEditorTable(channels) {
   if (!channels.length) {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
-    td.colSpan = 7;
+    td.colSpan = 8;
     td.style.cssText = 'text-align:center;padding:24px;color:#a0b1bc';
     td.textContent = L.noChannelsFound || 'Kanal bulunamadı.';
     tr.append(td);
@@ -982,6 +1001,44 @@ function renderEditorTable(channels) {
 
   channels.forEach(ch => {
     const tr = document.createElement('tr');
+    tr.draggable = true;
+    tr.dataset.key = ch.key;
+    tr.ondragstart = e => {
+      draggedEditorKey = ch.key;
+      tr.classList.add('dragging');
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+    };
+    tr.ondragend = () => {
+      draggedEditorKey = null;
+      tbody.querySelectorAll('tr').forEach(r => r.classList.remove('dragging', 'drag-over'));
+    };
+    tr.ondragover = e => {
+      if (!draggedEditorKey || draggedEditorKey === ch.key) return;
+      e.preventDefault();
+      tr.classList.add('drag-over');
+    };
+    tr.ondragleave = () => tr.classList.remove('drag-over');
+    tr.ondrop = async e => {
+      e.preventDefault();
+      tr.classList.remove('drag-over');
+      if (!draggedEditorKey || draggedEditorKey === ch.key) return;
+      const fromKey = draggedEditorKey;
+      draggedEditorKey = null;
+      try {
+        await request('/command', { action: 'editor_reorder', fromKey: fromKey, toKey: ch.key });
+        status(L.orderSaved || 'Sıralama kaydedildi');
+        loadEditorChannels();
+      } catch(err) { status(err.message); }
+    };
+
+    const tdDrag = document.createElement('td');
+    tdDrag.style.textAlign = 'center';
+    const handle = document.createElement('span');
+    handle.className = 'drag-handle';
+    handle.textContent = '☰';
+    handle.title = 'Sıralamak için sürükleyin';
+    tdDrag.append(handle);
+    tr.append(tdDrag);
 
     // Selection checkbox
     const tdCheck = document.createElement('td');
@@ -1176,6 +1233,36 @@ $('batchUnhideBtn').onclick = () => batchEditorAction({ hidden: false }, '%d kan
 $('batchLockBtn').onclick = () => batchEditorAction({ locked: true }, '%d kanal kilitlensin mi?');
 $('batchUnlockBtn').onclick = () => batchEditorAction({ locked: false }, '%d kanalın kilidi açılsın mı?');
 $('batchRemoveBtn').onclick = () => batchEditorAction({ removeFromMain: true }, '%d IPTV kanalı ana listeden çıkarılsın mı?');
+$('batchDeleteCatalogBtn').onclick = async () => {
+  if (!edSelectedKeys.size) {
+    alert('Lütfen önce işlem yapılacak kanalları seçin.');
+    return;
+  }
+  if (!confirm(`${edSelectedKeys.size} kanal katalogdan kalıcı olarak silinsin mi?`)) return;
+  try {
+    await request('/command', { action: 'delete_catalog_channels', keys: Array.from(edSelectedKeys) });
+    edSelectedKeys.clear();
+    loadEditorChannels();
+    poll();
+  } catch(e) { status(e.message); }
+};
+$('selDeleteBrokenBtn').onclick = async () => {
+  if (!confirm('Bu kaynakta çalışmayan (kırık/zaman aşımı) tüm kanallar katalogdan kalıcı olarak silinsin mi?')) return;
+  try {
+    const res = await request('/command', {
+      action: 'delete_catalog_channels',
+      sourceId: selSourceId,
+      category: $('selCategory').value,
+      query: $('selSearch').value.trim(),
+      selectedOnly: $('selOnlySelected').checked,
+      onlyBroken: true
+    });
+    status(`${res.deleted || 0} kanal silindi`);
+    selPage = 0;
+    loadSelectionPage();
+    poll();
+  } catch(e) { status(e.message); }
+};
 $('edHealthCheckBtn').onclick = () => {
   const selected = Array.from(edSelectedKeys);
   if (selected.length) {

@@ -1025,4 +1025,10 @@
     <string name="web_health_broken">Çalışmıyor</string>
     <string name="web_health_timeout">Zaman aşımı</string>
     <string name="web_health_progress">Kontrol: %1$d / %2$d · 🟢 %3$d · 🔴 %4$d</string>
+    <string name="web_filter_working">🟢 Çalışanlar</string>
+    <string name="web_health_filter_all">Tüm Durumlar</string>
+    <string name="web_health_filter_unchecked">⚪ Kontrol Edilmemiş</string>
+    <string name="web_delete_broken">🗑️ Çalışmayanları Sil</string>
+    <string name="web_batch_delete_catalog">🗑️ Katalogdan Sil</string>
+    <string name="web_order_saved">Sıralama kaydedildi</string>
 </resources>

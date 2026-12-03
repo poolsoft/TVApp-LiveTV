@@ -163,13 +163,28 @@ internal class IptvWebManager(
             val category = if (rawCategory.isBlank() || rawCategory == "ALL") null else rawCategory
             val query = data.optString("query").trim()
             val selectedOnly = data.optBoolean("selectedOnly", false)
+            val healthFilter = data.optString("healthFilter", "all")
             val page = data.optInt("page", 0).coerceAtLeast(0)
             val pageSize = data.optInt("pageSize", 100).coerceIn(20, 1000)
 
             val (total, channels) = withContext(Dispatchers.IO) {
-                val count = repository.selectionCount(sourceId, category, query, selectedOnly)
-                val list = repository.selectionPage(sourceId, category, query, selectedOnly, pageSize, page * pageSize)
-                count to list
+                if (healthFilter == "all") {
+                    val count = repository.selectionCount(sourceId, category, query, selectedOnly)
+                    val list = repository.selectionPage(sourceId, category, query, selectedOnly, pageSize, page * pageSize)
+                    count to list
+                } else {
+                    val pool = repository.selectionPage(sourceId, category, query, selectedOnly, 5000, 0)
+                    val filteredPool = pool.filter { c ->
+                        val st = healthChecker.resultFor(c.sourceKey)?.status
+                        when (healthFilter) {
+                            "working" -> st == StreamHealthStatus.WORKING
+                            "broken" -> st == StreamHealthStatus.BROKEN || st == StreamHealthStatus.TIMEOUT
+                            "unchecked" -> st == null
+                            else -> true
+                        }
+                    }
+                    filteredPool.size to filteredPool.drop(page * pageSize).take(pageSize)
+                }
             }
 
             val arr = JSONArray()
@@ -212,6 +227,68 @@ internal class IptvWebManager(
                 onState(false, message, true)
             }
             return WebReply(200, JSONObject().put("success", true).put("count", keys.size).toString())
+        }
+        if (action == "delete_catalog_channels") {
+            sessionTimeout.touch()
+            val keysJson = data.optJSONArray("keys")
+            val explicitKeys = mutableListOf<String>()
+            if (keysJson != null) {
+                for (i in 0 until keysJson.length()) {
+                    val k = keysJson.optString(i)
+                    if (k.isNotBlank()) explicitKeys.add(k)
+                }
+            }
+            val onlyBroken = data.optBoolean("onlyBroken", false)
+            val sourceId = data.optLong("sourceId", -1L)
+            val targetKeys = if (explicitKeys.isNotEmpty()) {
+                explicitKeys
+            } else if (onlyBroken && sourceId > 0L) {
+                val rawCategory = data.optString("category")
+                val category = if (rawCategory.isBlank() || rawCategory == "ALL") null else rawCategory
+                val query = data.optString("query").trim()
+                val selectedOnly = data.optBoolean("selectedOnly", false)
+                withContext(Dispatchers.IO) {
+                    val pool = repository.selectionPage(sourceId, category, query, selectedOnly, 5000, 0)
+                        .map { it.sourceKey }
+                    healthChecker.brokenKeysFor(pool)
+                }
+            } else if (onlyBroken) {
+                healthChecker.allBrokenKeys().toList()
+            } else {
+                emptyList()
+            }
+            val deleted = if (targetKeys.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    val count = repository.deleteChannels(targetKeys)
+                    sources = repository.sources()
+                    count
+                }
+            } else 0
+            if (deleted > 0) onState(false, message, true)
+            return WebReply(200, JSONObject().put("success", true).put("deleted", deleted).toString())
+        }
+        if (action == "editor_reorder") {
+            sessionTimeout.touch()
+            val fromKey = data.optString("fromKey")
+            val toKey = data.optString("toKey")
+            if (fromKey.isBlank() || toKey.isBlank() || fromKey == toKey) {
+                return WebReply(200, JSONObject().put("success", false).toString())
+            }
+            val moved = withContext(Dispatchers.IO) {
+                val orderedKeys = channelRepository.channels(includeHidden = true)
+                    .getOrElse { emptyList() }
+                    .map { it.sourceKey }
+                    .toMutableList()
+                val fromIndex = orderedKeys.indexOf(fromKey)
+                val toIndex = orderedKeys.indexOf(toKey)
+                if (fromIndex < 0 || toIndex < 0) return@withContext false
+                val item = orderedKeys.removeAt(fromIndex)
+                orderedKeys.add(toIndex, item)
+                channelRepository.replaceOrder(orderedKeys)
+                true
+            }
+            if (moved) onState(false, message, true)
+            return WebReply(200, JSONObject().put("success", moved).toString())
         }
         if (action == "health_check_start") {
             sessionTimeout.touch()
@@ -370,6 +447,7 @@ internal class IptvWebManager(
                     "fav" -> ch.favorite
                     "hidden" -> ch.hidden
                     "locked" -> ch.locked || (ch.sourceKey in lockedKeys)
+                    "working" -> healthChecker.resultFor(ch.sourceKey)?.status == StreamHealthStatus.WORKING
                     "broken" -> {
                         val status = healthChecker.resultFor(ch.sourceKey)?.status
                         status == StreamHealthStatus.BROKEN || status == StreamHealthStatus.TIMEOUT
@@ -469,6 +547,68 @@ internal class IptvWebManager(
                 onState(false, message, true)
             }
             return WebReply(200, JSONObject().put("success", true).put("count", keys.size).toString())
+        }
+        if (action == "delete_catalog_channels") {
+            sessionTimeout.touch()
+            val keysJson = data.optJSONArray("keys")
+            val explicitKeys = mutableListOf<String>()
+            if (keysJson != null) {
+                for (i in 0 until keysJson.length()) {
+                    val k = keysJson.optString(i)
+                    if (k.isNotBlank()) explicitKeys.add(k)
+                }
+            }
+            val onlyBroken = data.optBoolean("onlyBroken", false)
+            val sourceId = data.optLong("sourceId", -1L)
+            val targetKeys = if (explicitKeys.isNotEmpty()) {
+                explicitKeys
+            } else if (onlyBroken && sourceId > 0L) {
+                val rawCategory = data.optString("category")
+                val category = if (rawCategory.isBlank() || rawCategory == "ALL") null else rawCategory
+                val query = data.optString("query").trim()
+                val selectedOnly = data.optBoolean("selectedOnly", false)
+                withContext(Dispatchers.IO) {
+                    val pool = repository.selectionPage(sourceId, category, query, selectedOnly, 5000, 0)
+                        .map { it.sourceKey }
+                    healthChecker.brokenKeysFor(pool)
+                }
+            } else if (onlyBroken) {
+                healthChecker.allBrokenKeys().toList()
+            } else {
+                emptyList()
+            }
+            val deleted = if (targetKeys.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    val count = repository.deleteChannels(targetKeys)
+                    sources = repository.sources()
+                    count
+                }
+            } else 0
+            if (deleted > 0) onState(false, message, true)
+            return WebReply(200, JSONObject().put("success", true).put("deleted", deleted).toString())
+        }
+        if (action == "editor_reorder") {
+            sessionTimeout.touch()
+            val fromKey = data.optString("fromKey")
+            val toKey = data.optString("toKey")
+            if (fromKey.isBlank() || toKey.isBlank() || fromKey == toKey) {
+                return WebReply(200, JSONObject().put("success", false).toString())
+            }
+            val moved = withContext(Dispatchers.IO) {
+                val orderedKeys = channelRepository.channels(includeHidden = true)
+                    .getOrElse { emptyList() }
+                    .map { it.sourceKey }
+                    .toMutableList()
+                val fromIndex = orderedKeys.indexOf(fromKey)
+                val toIndex = orderedKeys.indexOf(toKey)
+                if (fromIndex < 0 || toIndex < 0) return@withContext false
+                val item = orderedKeys.removeAt(fromIndex)
+                orderedKeys.add(toIndex, item)
+                channelRepository.replaceOrder(orderedKeys)
+                true
+            }
+            if (moved) onState(false, message, true)
+            return WebReply(200, JSONObject().put("success", moved).toString())
         }
         if (action == "health_check_start") {
             sessionTimeout.touch()
@@ -785,6 +925,12 @@ internal class IptvWebManager(
             "healthBroken" to R.string.web_health_broken,
             "healthTimeout" to R.string.web_health_timeout,
             "healthProgress" to R.string.web_health_progress,
+            "filterWorking" to R.string.web_filter_working,
+            "healthFilterAll" to R.string.web_health_filter_all,
+            "healthFilterUnchecked" to R.string.web_health_filter_unchecked,
+            "deleteBroken" to R.string.web_delete_broken,
+            "batchDeleteCatalog" to R.string.web_batch_delete_catalog,
+            "orderSaved" to R.string.web_order_saved,
         )
         private const val MAX_HEALTH_CHECK_KEYS = 500
     }
