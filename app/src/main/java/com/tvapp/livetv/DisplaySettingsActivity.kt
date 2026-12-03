@@ -646,11 +646,31 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         val activeWebSession = WebAdminHost.activeSession()
         if (webAdminStore.alwaysOnEnabled || activeWebSession != null) {
             val statusText = if (activeWebSession != null) {
-                "${activeWebSession.first} · ${getString(R.string.web_code)}: ${activeWebSession.second}"
+                "${activeWebSession.first.removePrefix("http://")} · ${activeWebSession.second}"
             } else {
                 getString(R.string.web_admin_starting)
             }
-            info(R.string.web_admin_status_label, statusText)
+            val webRow = action(R.string.web_admin_status_label, statusText) {
+                val session = WebAdminHost.activeSession() ?: return@action
+                val message = getString(
+                    R.string.web_session,
+                    session.first,
+                    session.second,
+                    getString(R.string.web_security),
+                )
+                AlertDialog.Builder(this, R.style.Theme_TVApp_Dialog)
+                    .setTitle(R.string.web_manage)
+                    .setMessage(message)
+                    .setPositiveButton(R.string.web_stop) { _, _ ->
+                        webAdminStore.alwaysOnEnabled = false
+                        WebAdminHost.stopPersistent()
+                        markChanged()
+                        showPage(SettingsPage.IPTV_EPG, moveFocusToTab = false)
+                    }
+                    .setNegativeButton(R.string.close, null)
+                    .show()
+            }
+            webRow?.value?.maxWidth = dp(320)
         }
 
         section(R.string.playback_settings)
@@ -1308,8 +1328,8 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         initialValue: String,
         descriptionRes: Int? = null,
         clicked: (SettingRow) -> Unit,
-    ) {
-        if (!satirAramayaUyuyorMu(titleRes, descriptionRes)) return
+    ): SettingRow? {
+        if (!satirAramayaUyuyorMu(titleRes, descriptionRes)) return null
         val row = settingRow(titleRes, descriptionRes)
         row.root.tag = "ACTION_ROW"
         row.value.background = AppCompatResources.getDrawable(this, R.drawable.bg_settings_pill_neutral)
@@ -1325,6 +1345,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         }
         row.root.addView(chevron)
         row.root.setOnClickListener { clicked(row) }
+        return row
     }
 
     private fun info(titleRes: Int, value: String) {
