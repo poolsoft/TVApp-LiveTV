@@ -34,7 +34,7 @@ internal class IptvWebManager(
     private val repository = IptvRepository(context)
     private val channelRepository by lazy { com.tvapp.livetv.data.ChannelRepository(context) }
     private val parentalControlStore by lazy { com.tvapp.livetv.settings.ParentalControlStore(context) }
-    private val healthChecker = IptvStreamHealthChecker()
+    private val healthChecker = IptvStreamHealthChecker(context)
     private var server: IptvWebServer? = null
     private var expiry: Job? = null
     private val sessionTimeout = WebSessionTimeout()
@@ -52,6 +52,7 @@ internal class IptvWebManager(
 
     suspend fun start(): Pair<String, String> {
         val started = withContext(Dispatchers.IO) {
+            IptvChannelHealthStore.ensureLoaded(context)
             sources = repository.sources()
             val addresses = NetworkInterface.getNetworkInterfaces().toList()
                 .filter { it.isUp && !it.isLoopback }
@@ -260,6 +261,7 @@ internal class IptvWebManager(
             val deleted = if (targetKeys.isNotEmpty()) {
                 withContext(Dispatchers.IO) {
                     val count = repository.deleteChannels(targetKeys)
+                    IptvChannelHealthStore.removeKeys(context, targetKeys)
                     sources = repository.sources()
                     count
                 }
@@ -580,6 +582,7 @@ internal class IptvWebManager(
             val deleted = if (targetKeys.isNotEmpty()) {
                 withContext(Dispatchers.IO) {
                     val count = repository.deleteChannels(targetKeys)
+                    IptvChannelHealthStore.removeKeys(context, targetKeys)
                     sources = repository.sources()
                     count
                 }

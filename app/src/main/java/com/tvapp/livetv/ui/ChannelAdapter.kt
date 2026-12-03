@@ -1,5 +1,7 @@
 package com.tvapp.livetv.ui
 
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.media.tv.TvContract
 import android.util.TypedValue
 import android.view.LayoutInflater
@@ -7,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
+import com.tvapp.livetv.web.StreamHealthStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -27,6 +30,7 @@ class ChannelAdapter(
     private val channels = mutableListOf<LiveChannel>()
     private val channelIndexBySourceKey = mutableMapOf<String, Int>()
     private val programs = mutableMapOf<String, ProgramSummary>()
+    private val healthStatuses = mutableMapOf<String, StreamHealthStatus>()
     private var multiViewSlots = emptyMap<String, Int>()
 
     fun showMultiViewSelection(keys: List<String>) {
@@ -142,6 +146,30 @@ class ChannelAdapter(
         }
     }
 
+    fun submitHealthStatuses(items: Map<String, StreamHealthStatus>) {
+        val previous = healthStatuses.toMap()
+        healthStatuses.clear()
+        healthStatuses.putAll(items)
+        val changedKeys = buildSet {
+            previous.forEach { (key, value) -> if (items[key] != value) add(key) }
+            items.forEach { (key, value) -> if (previous[key] != value) add(key) }
+        }
+        changedKeys.forEach { sourceKey ->
+            channelIndexBySourceKey[sourceKey]?.let { index ->
+                notifyItemChanged(index, PAYLOAD_HEALTH)
+            }
+        }
+    }
+
+    fun submitHealthStatus(sourceKey: String, status: StreamHealthStatus?) {
+        val previous = healthStatuses[sourceKey]
+        if (previous == status) return
+        if (status == null) healthStatuses.remove(sourceKey) else healthStatuses[sourceKey] = status
+        channelIndexBySourceKey[sourceKey]?.let { index ->
+            notifyItemChanged(index, PAYLOAD_HEALTH)
+        }
+    }
+
     private fun rebuildChannelIndex() {
         channelIndexBySourceKey.clear()
         channels.forEachIndexed { index, channel ->
@@ -182,6 +210,7 @@ class ChannelAdapter(
         val channel = channels[position]
         if (PAYLOAD_PROGRAM in payloads) holder.bindProgram(channel, programs[channel.sourceKey])
         if (PAYLOAD_SELECTION in payloads) holder.bindSelection(channel)
+        if (PAYLOAD_HEALTH in payloads) holder.bindHealth(channel)
     }
 
     override fun getItemCount(): Int = channels.size
@@ -263,6 +292,7 @@ class ChannelAdapter(
             programProgress.visibility = if (rowOptions.showProgress) View.VISIBLE else View.GONE
             sourceBadge.visibility = View.GONE
             bindSelection(channel)
+            bindHealth(channel)
             root.setOnClickListener {
                 select(channel.sourceKey)
                 onSelected(channel)
@@ -303,6 +333,26 @@ class ChannelAdapter(
             binding.root.isSelected = channel.id == selectedId
         }
 
+        fun bindHealth(channel: LiveChannel) {
+            val dot = binding.channelHealthDot
+            val status = if (channel.source == LiveChannel.Source.IPTV) {
+                healthStatuses[channel.sourceKey]
+            } else {
+                null
+            }
+            if (status == null) {
+                dot.visibility = View.GONE
+                return
+            }
+            val color = when (status) {
+                StreamHealthStatus.WORKING -> COLOR_HEALTH_WORKING
+                StreamHealthStatus.BROKEN -> COLOR_HEALTH_BROKEN
+                StreamHealthStatus.TIMEOUT -> COLOR_HEALTH_TIMEOUT
+            }
+            dot.backgroundTintList = ColorStateList.valueOf(color)
+            dot.visibility = View.VISIBLE
+        }
+
         private fun prefetchAround(view: View, position: Int, movingUp: Boolean) {
             if (position !in channels.indices) return
             val appContext = view.context.applicationContext
@@ -338,6 +388,10 @@ class ChannelAdapter(
         const val NUMBER_WIDTH_FRACTION = 0.042f
         const val PAYLOAD_PROGRAM = "program"
         const val PAYLOAD_SELECTION = "selection"
+        const val PAYLOAD_HEALTH = "health"
+        const val COLOR_HEALTH_WORKING = 0xFF26D97F.toInt()
+        const val COLOR_HEALTH_BROKEN = 0xFFFF4D5A.toInt()
+        const val COLOR_HEALTH_TIMEOUT = 0xFFFFD43B.toInt()
         const val PROGRAM_TICK_MILLIS = 60_000L
         const val PREFETCH_DEBOUNCE_MILLIS = 150L
     }

@@ -493,6 +493,13 @@ class MainActivity : TvRemoteActivity() {
     }
     private var blackoutTimeoutJob: Job? = null
     private var tifRecoveryJob: Job? = null
+    private val healthStoreListener: (com.tvapp.livetv.web.StreamHealthResult) -> Unit = { result ->
+        runOnUiThread {
+            if (!isDestroyed && ::adapter.isInitialized) {
+                adapter.submitHealthStatus(result.sourceKey, result.status)
+            }
+        }
+    }
     private var tifRecoveryRetunedKey: String? = null
     private var infoBarJob: Job? = null
     private var channelPanelJob: Job? = null
@@ -645,6 +652,13 @@ class MainActivity : TvRemoteActivity() {
         com.airbnb.lottie.LottieCompositionFactory.fromRawRes(this, R.raw.channel_tuning)
         vodHost = com.tvapp.livetv.main.VodHost(lifecycleScope, vodHostEnv)
         osdCoordinator = OsdCoordinator(::renderPlaybackUiState)
+        com.tvapp.livetv.web.IptvChannelHealthStore.addListener(healthStoreListener)
+        lifecycleScope.launch {
+            com.tvapp.livetv.web.IptvChannelHealthStore.ensureLoaded(this@MainActivity)
+            if (::adapter.isInitialized) {
+                adapter.submitHealthStatuses(com.tvapp.livetv.web.IptvChannelHealthStore.snapshotMap())
+            }
+        }
         renderPlaybackUiState(osdCoordinator.state)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         binding.tvView.keepScreenOn = true
@@ -816,6 +830,13 @@ class MainActivity : TvRemoteActivity() {
                 currentChannel?.let { channel ->
                     recordTuneReady(channel)
                     updateTechnicalBadgesForIptv(channel)
+                    if (channel.source == LiveChannel.Source.IPTV) {
+                        com.tvapp.livetv.web.IptvChannelHealthStore.recordPlaybackOutcome(
+                            this@MainActivity,
+                            channel.sourceKey,
+                            working = true,
+                        )
+                    }
                 }
                 if (vodMode) {
                     vodPlayerOverlayController?.scheduleAutoHide()
@@ -1785,6 +1806,16 @@ class MainActivity : TvRemoteActivity() {
     private fun showIptvPlaybackFailure(error: Throwable? = null) {
         endBlackout("IPTV_FAILURE")
         iptvPlaybackFailed = true
+        currentChannel?.let { ch ->
+            if (ch.source == LiveChannel.Source.IPTV) {
+                com.tvapp.livetv.web.IptvChannelHealthStore.recordPlaybackOutcome(
+                    this,
+                    ch.sourceKey,
+                    working = false,
+                    detail = error?.javaClass?.simpleName.orEmpty(),
+                )
+            }
+        }
         showPlaybackError(currentChannel, formatIptvErrorMessage(error))
     }
 
@@ -6678,6 +6709,7 @@ class MainActivity : TvRemoteActivity() {
     }
 
     override fun onDestroy() {
+        com.tvapp.livetv.web.IptvChannelHealthStore.removeListener(healthStoreListener)
         saveCurrentIptvResumePosition()
         if (::debugLog.isInitialized) {
             debugLog.recordDebug(

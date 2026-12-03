@@ -1,5 +1,6 @@
 package com.tvapp.livetv.web
 
+import android.content.Context
 import android.net.Uri
 import com.tvapp.livetv.data.StalkerStreamUri
 import com.tvapp.livetv.model.LiveChannel
@@ -48,9 +49,10 @@ data class StreamHealthSnapshot(
 internal fun classifyHttpProbeStatus(httpCode: Int): StreamHealthStatus =
     if (httpCode in 200..299) StreamHealthStatus.WORKING else StreamHealthStatus.BROKEN
 
-internal class IptvStreamHealthChecker {
+internal class IptvStreamHealthChecker(
+    private val appContext: Context? = null,
+) {
     private val probeClient = IptvDataSourceFactory.createProbeClient()
-    private val results = ConcurrentHashMap<String, StreamHealthResult>()
     private val hostLocks = ConcurrentHashMap<String, Semaphore>()
     private val runningFlag = AtomicBoolean(false)
     private val totalCount = AtomicInteger(0)
@@ -59,16 +61,12 @@ internal class IptvStreamHealthChecker {
     private val brokenCount = AtomicInteger(0)
     private var checkJob: Job? = null
 
-    fun resultFor(sourceKey: String): StreamHealthResult? = results[sourceKey]
+    fun resultFor(sourceKey: String): StreamHealthResult? = IptvChannelHealthStore.get(sourceKey)
 
-    fun allBrokenKeys(): Set<String> = results.entries
-        .filter { it.value.status == StreamHealthStatus.BROKEN || it.value.status == StreamHealthStatus.TIMEOUT }
-        .mapTo(HashSet()) { it.key }
+    fun allBrokenKeys(): Set<String> = IptvChannelHealthStore.allBrokenKeys()
 
-    fun brokenKeysFor(keys: Collection<String>): List<String> = keys.filter { key ->
-        val status = results[key]?.status
-        status == StreamHealthStatus.BROKEN || status == StreamHealthStatus.TIMEOUT
-    }
+    fun brokenKeysFor(keys: Collection<String>): List<String> =
+        IptvChannelHealthStore.brokenKeysFor(keys)
 
     fun snapshot(): StreamHealthSnapshot = StreamHealthSnapshot(
         running = runningFlag.get(),
@@ -79,9 +77,7 @@ internal class IptvStreamHealthChecker {
     )
 
     fun resultsForKeys(keys: Collection<String>): Map<String, StreamHealthResult> =
-        if (keys.isEmpty()) results.toMap() else buildMap {
-            keys.forEach { key -> results[key]?.let { put(key, it) } }
-        }
+        IptvChannelHealthStore.resultsForKeys(keys)
 
     fun startCheck(
         keys: List<String>,
@@ -123,7 +119,7 @@ internal class IptvStreamHealthChecker {
                                         probeStream(channel)
                                     }
                                 }
-                                results[key] = outcome
+                                IptvChannelHealthStore.record(appContext, outcome)
                                 checkedCount.incrementAndGet()
                                 if (outcome.status == StreamHealthStatus.WORKING) {
                                     workingCount.incrementAndGet()

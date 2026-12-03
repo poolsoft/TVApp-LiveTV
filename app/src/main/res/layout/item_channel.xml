@@ -127,6 +127,14 @@
                 android:textColor="@color/text_primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
+
+            <View
+                android:id="@+id/channel_health_dot"
+                android:layout_width="7dp"
+                android:layout_height="7dp"
+                android:layout_marginStart="5dp"
+                android:background="@drawable/bg_health_dot"
+                android:visibility="gone" />
         </LinearLayout>
 
         <ProgressBar

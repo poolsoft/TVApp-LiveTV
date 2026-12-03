@@ -22,8 +22,9 @@ import java.util.concurrent.Executors
         XtreamEpgProgramEntity::class,
         VodMetadataEntity::class,
         VodTmdbEntity::class,
+        IptvChannelHealthEntity::class,
     ],
-    version = 33,
+    version = 34,
     exportSchema = true,
 )
 abstract class TVAppDatabase : RoomDatabase() {
@@ -33,6 +34,7 @@ abstract class TVAppDatabase : RoomDatabase() {
     abstract fun xtreamEpgDao(): XtreamEpgDao
     abstract fun vodDao(): VodDao
     abstract fun vodTmdbDao(): VodTmdbDao
+    abstract fun iptvChannelHealthDao(): IptvChannelHealthDao
 
     companion object {
         @Volatile
@@ -99,12 +101,27 @@ abstract class TVAppDatabase : RoomDatabase() {
                 MIGRATION_30_31,
                 MIGRATION_31_32,
                 MIGRATION_32_33,
+                MIGRATION_33_34,
             )
                 .addCallback(IPTV_SEARCH_CALLBACK)
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                 .setQueryExecutor(roomReadExecutor)
                 .build()
                 .also { instance = it }
+        }
+
+        internal val MIGRATION_33_34 = object : Migration(33, 34) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `iptv_channel_health` (" +
+                        "`sourceKey` TEXT NOT NULL, " +
+                        "`status` INTEGER NOT NULL, " +
+                        "`detail` TEXT NOT NULL, " +
+                        "`checkedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`sourceKey`)" +
+                        ")",
+                )
+            }
         }
 
         internal val MIGRATION_32_33 = object : Migration(32, 33) {

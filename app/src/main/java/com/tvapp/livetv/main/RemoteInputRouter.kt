@@ -64,6 +64,26 @@ class RemoteInputRouter(
                 if (event.action == KeyEvent.ACTION_DOWN) env.dismissStatusDialog()
                 return true
             }
+            if (!env.isVodPlaybackActive()) {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_CHANNEL_UP,
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            env.dismissStatusDialog()
+                            env.zap(1)
+                        }
+                        return true
+                    }
+                    KeyEvent.KEYCODE_CHANNEL_DOWN,
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            env.dismissStatusDialog()
+                            env.zap(-1)
+                        }
+                        return true
+                    }
+                }
+            }
             return when (event.keyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT,
                 KeyEvent.KEYCODE_DPAD_RIGHT,
@@ -72,6 +92,27 @@ class RemoteInputRouter(
                 KeyEvent.KEYCODE_DPAD_UP,
                 KeyEvent.KEYCODE_DPAD_DOWN -> true
                 else -> true
+            }
+        }
+
+        if (env.isPlaybackErrorVisible() && !env.isVodPlaybackActive()) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_CHANNEL_UP -> {
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) env.zap(1)
+                    return true
+                }
+                KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) env.zap(-1)
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_UP -> if (!env.isChannelPanelVisible()) {
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) env.zap(1)
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (!env.isChannelPanelVisible()) {
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) env.zap(-1)
+                    return true
+                }
             }
         }
 
