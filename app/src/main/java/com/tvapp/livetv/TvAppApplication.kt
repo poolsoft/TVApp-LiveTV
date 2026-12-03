@@ -8,6 +8,7 @@ import com.tvapp.livetv.diagnostics.MainThreadGuard
 import com.tvapp.livetv.settings.AppLanguage
 import com.tvapp.livetv.settings.AppLanguageStore
 import com.tvapp.livetv.tifinput.IptvInputSyncScheduler
+import com.tvapp.livetv.web.WebAdminHost
 
 class TvAppApplication : Application() {
     override fun onCreate() {
@@ -25,6 +26,7 @@ class TvAppApplication : Application() {
         reportStore.ensureRetentionSweep()
         MainThreadGuard.install(reportStore)
         IptvInputSyncScheduler.schedulePeriodic(this)
+        WebAdminHost.startIfEnabled(this)
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             if (thread.name == "FinalizerWatchdogDaemon" && error is java.util.concurrent.TimeoutException) {
                 runCatching {

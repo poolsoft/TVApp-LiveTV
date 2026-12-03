@@ -147,6 +147,31 @@ class IptvSourcesActivity : TvRemoteActivity() {
     }
 
     private fun showWebManagement() {
+        val persistentSession = com.tvapp.livetv.web.WebAdminHost.activeSession()
+        if (persistentSession != null) {
+            webSessionText = getString(
+                R.string.web_session,
+                persistentSession.first,
+                persistentSession.second,
+                getString(R.string.web_security),
+            )
+            val statusMsg = com.tvapp.livetv.web.WebAdminHost.latestMessage()
+            val fullMsg = if (statusMsg.isNotBlank()) "$webSessionText\n\n$statusMsg" else webSessionText
+            webDialog = AlertDialog.Builder(this, R.style.Theme_TVApp_Dialog)
+                .setTitle(R.string.web_manage)
+                .setMessage(fullMsg)
+                .setPositiveButton(R.string.web_stop) { _, _ ->
+                    com.tvapp.livetv.settings.WebAdminPreferencesStore(this).alwaysOnEnabled = false
+                    com.tvapp.livetv.web.WebAdminHost.stopPersistent()
+                    stopWebManagement()
+                }
+                .setNegativeButton(R.string.close, null)
+                .create().also { dialog ->
+                    dialog.setOnDismissListener { webDialog = null }
+                    dialog.show()
+                }
+            return
+        }
         if (operationGate.isBusy) return
         if (webManager != null) {
             if (webSessionText.isNotEmpty()) showWebSession()

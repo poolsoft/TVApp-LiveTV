@@ -112,4 +112,10 @@ object IptvDataSourceFactory {
         .connectTimeout(LIVE_CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
         .readTimeout(LIVE_READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
         .build()
+
+    fun createProbeClient(timeoutMs: Long = 4_500L): OkHttpClient = BASE_HTTP_CLIENT.newBuilder()
+        .connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+        .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+        .callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+        .build()
 }

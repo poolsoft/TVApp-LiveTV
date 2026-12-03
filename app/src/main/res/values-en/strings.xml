@@ -1014,4 +1014,15 @@
     <string name="web_next_page">Next →</string>
     <string name="web_saved_toast">Saved</string>
     <string name="web_no_channels_found">No channels found.</string>
+    <string name="web_admin_always_on">Keep web admin always active</string>
+    <string name="settings_desc_web_admin_always_on">Keeps the LAN web editor running without timeout while TVApp is open</string>
+    <string name="web_admin_status_label">Web admin address</string>
+    <string name="web_admin_starting">Starting…</string>
+    <string name="web_filter_broken">🔴 Broken</string>
+    <string name="web_health_check">🩺 Health Check</string>
+    <string name="web_health_stop">⏹ Stop</string>
+    <string name="web_health_working">Working</string>
+    <string name="web_health_broken">Broken</string>
+    <string name="web_health_timeout">Timeout</string>
+    <string name="web_health_progress">Checked: %1$d / %2$d · 🟢 %3$d · 🔴 %4$d</string>
 </resources>

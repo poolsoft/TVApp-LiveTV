@@ -84,6 +84,12 @@ tr:hover td{background:#1d252a}
 .btn-icon.active-star{background:#594a12;border-color:#997b1a;color:#ffd24d}
 .btn-icon.active-eye{background:#1b445a;border-color:#2e749a;color:#7ee0ff}
 .btn-icon.active-lock{background:#542525;border-color:#8c3e3e;color:#ff9e9e}
+.health-badge{font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.health-working{background:#154738;color:#7ef0c7;border:1px solid #26785f}
+.health-broken{background:#4d2020;color:#ffb4b4;border:1px solid #803333}
+.health-timeout{background:#4d3a18;color:#ffd782;border:1px solid #826229}
+.health-unknown{background:#222b31;color:#8fa3b0;border:1px solid #38434b}
+.health-bar{padding:8px 12px;border-radius:6px;background:#1a2329;border:1px solid #2e404a;color:#92d9f8;font-size:12.5px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 </style></head><body>
 <header>
   <h1>TVApp IPTV</h1>
@@ -164,6 +170,7 @@ tr:hover td{background:#1d252a}
         <button type="button" class="filter-btn" data-filter="fav" data-label="filterFav"></button>
         <button type="button" class="filter-btn" data-filter="hidden" data-label="filterHidden"></button>
         <button type="button" class="filter-btn" data-filter="locked" data-label="filterLocked"></button>
+        <button type="button" class="filter-btn" data-filter="broken" data-label="filterBroken"></button>
       </div>
     </div>
 
@@ -179,6 +186,8 @@ tr:hover td{background:#1d252a}
     </div>
 
     <div class="manifest-toolbar" id="editorBatchToolbar" style="margin-bottom:12px">
+      <button type="button" id="edHealthCheckBtn" class="btn-select" data-label="healthCheck"></button>
+      <button type="button" id="edHealthStopBtn" data-label="healthStop" hidden></button>
       <button type="button" id="batchFavBtn" data-label="batchFav"></button>
       <button type="button" id="batchUnfavBtn" data-label="batchUnfav"></button>
       <button type="button" id="batchHideBtn" data-label="batchHide"></button>
@@ -187,6 +196,7 @@ tr:hover td{background:#1d252a}
       <button type="button" id="batchUnlockBtn" data-label="batchUnlock"></button>
       <button type="button" id="batchRemoveBtn" class="btn-delete" data-label="batchRemove"></button>
     </div>
+    <div id="edHealthBar" class="health-bar" hidden><span id="edHealthText"></span></div>
 
     <div class="pagination">
       <button type="button" id="editorPrevPage" data-label="prevPage" disabled></button>
@@ -203,6 +213,7 @@ tr:hover td{background:#1d252a}
             <th>Kanal Adı</th>
             <th style="width:140px">Kategori</th>
             <th style="width:70px">Kaynak</th>
+            <th style="width:120px">Durum</th>
             <th style="width:160px;text-align:center">İşlemler</th>
           </tr>
         </thead>
@@ -246,9 +257,12 @@ tr:hover td{background:#1d252a}
     </label>
   </div>
   <div class="manifest-toolbar" style="margin-bottom:10px">
+    <button type="button" id="selHealthCheckBtn" class="btn-select" data-label="healthCheck"></button>
+    <button type="button" id="selHealthStopBtn" data-label="healthStop" hidden></button>
     <button type="button" id="selAllBtn" data-label="addFiltered"></button>
     <button type="button" id="selNoneBtn" data-label="removeFiltered"></button>
   </div>
+  <div id="selHealthBar" class="health-bar" hidden><span id="selHealthText"></span></div>
   <div class="pagination">
     <button type="button" id="selPrevPage" data-label="prevPage" disabled></button>
     <span id="selPageInfo">Sayfa 1 / 1</span>
@@ -261,6 +275,7 @@ tr:hover td{background:#1d252a}
           <th style="width:40px;text-align:center"><input type="checkbox" id="selSelectAllPage" title="Sayfadaki Tümünü Seç" style="width:16px;height:16px;cursor:pointer"></th>
           <th>Kanal Adı</th>
           <th style="width:140px">Kategori</th>
+          <th style="width:120px">Durum</th>
         </tr>
       </thead>
       <tbody id="selTableBody"></tbody>
@@ -281,6 +296,92 @@ let selSearchDebounce = null;
 
 // Editor state
 let edPage = 0, edTotal = 0, edPageSize = 100, edFilter = 'all', edDebounce = null, edSelectedKeys = new Set(), currentEdChannels = [];
+let healthPollTimer = null;
+
+function createHealthBadge(health, detail) {
+  const span = document.createElement('span');
+  if (health === 'working') {
+    span.className = 'health-badge health-working';
+    span.textContent = '🟢 ' + (L.healthWorking || 'Çalışıyor');
+  } else if (health === 'timeout') {
+    span.className = 'health-badge health-timeout';
+    span.textContent = '🟡 ' + (L.healthTimeout || 'Zaman aşımı');
+  } else if (health === 'broken') {
+    span.className = 'health-badge health-broken';
+    span.textContent = '🔴 ' + (detail || L.healthBroken || 'Çalışmıyor');
+  } else {
+    span.className = 'health-badge health-unknown';
+    span.textContent = '—';
+  }
+  if (detail) span.title = detail;
+  return span;
+}
+
+function updateHealthUi(snap) {
+  const running = !!snap.running;
+  $('edHealthStopBtn').hidden = !running;
+  $('selHealthStopBtn').hidden = !running;
+  $('edHealthCheckBtn').disabled = running;
+  $('selHealthCheckBtn').disabled = running;
+  if (snap.total > 0) {
+    const text = (L.healthProgress || 'Kontrol: %1$d / %2$d · 🟢 %3$d · 🔴 %4$d')
+      .replace('%1$d', snap.checked)
+      .replace('%2$d', snap.total)
+      .replace('%3$d', snap.working)
+      .replace('%4$d', snap.broken);
+    $('edHealthText').textContent = text;
+    $('selHealthText').textContent = text;
+    $('edHealthBar').hidden = false;
+    $('selHealthBar').hidden = false;
+  }
+}
+
+async function pollHealthStatus() {
+  if (!token) return;
+  try {
+    const visibleKeys = $('selectChannelsDialog').open
+      ? currentSelChannels.map(c => c.key)
+      : currentEdChannels.map(c => c.key);
+    const snap = await request('/command', { action: 'health_check_status', keys: visibleKeys });
+    updateHealthUi(snap);
+    if (snap.results) {
+      currentEdChannels.forEach(c => {
+        const r = snap.results[c.key];
+        if (r) { c.health = r.status; c.healthDetail = r.detail; }
+      });
+      currentSelChannels.forEach(c => {
+        const r = snap.results[c.key];
+        if (r) { c.health = r.status; c.healthDetail = r.detail; }
+      });
+      if ($('selectChannelsDialog').open) renderSelectionTable(currentSelChannels);
+      else if (activeTab === 'editor') renderEditorTable(currentEdChannels);
+    }
+    if (!snap.running && healthPollTimer) {
+      clearInterval(healthPollTimer);
+      healthPollTimer = null;
+      if (activeTab === 'editor') loadEditorChannels();
+    }
+  } catch(e) {}
+}
+
+async function startHealthCheck(payload) {
+  try {
+    const snap = await request('/command', { action: 'health_check_start', ...payload });
+    updateHealthUi(snap);
+    if (healthPollTimer) clearInterval(healthPollTimer);
+    if (snap.running) {
+      healthPollTimer = setInterval(pollHealthStatus, 1500);
+    }
+  } catch(e) { status(e.message); }
+}
+
+async function stopHealthCheck() {
+  try {
+    const snap = await request('/command', { action: 'health_check_stop' });
+    updateHealthUi(snap);
+    if (healthPollTimer) { clearInterval(healthPollTimer); healthPollTimer = null; }
+  } catch(e) { status(e.message); }
+}
 
 document.documentElement.lang = navigator.language;
 document.querySelectorAll('[data-label]').forEach(e => e.textContent = L[e.dataset.label] || e.dataset.label);
@@ -706,7 +807,7 @@ function renderSelectionTable(channels) {
   if (!channels.length) {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
-    td.colSpan = 3;
+    td.colSpan = 4;
     td.style.cssText = 'text-align:center;padding:20px;color:#a0b1bc';
     td.textContent = L.noChannelsFound || 'Kanal bulunamadı.';
     tr.append(td);
@@ -750,6 +851,10 @@ function renderSelectionTable(channels) {
     tdGroup.textContent = ch.group || '—';
     tdGroup.style.color = '#a0b1bc';
     tr.append(tdGroup);
+
+    const tdHealth = document.createElement('td');
+    tdHealth.append(createHealthBadge(ch.health, ch.healthDetail));
+    tr.append(tdHealth);
 
     tbody.append(tr);
   });
@@ -867,7 +972,7 @@ function renderEditorTable(channels) {
   if (!channels.length) {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
-    td.colSpan = 6;
+    td.colSpan = 7;
     td.style.cssText = 'text-align:center;padding:24px;color:#a0b1bc';
     td.textContent = L.noChannelsFound || 'Kanal bulunamadı.';
     tr.append(td);
@@ -946,6 +1051,11 @@ function renderEditorTable(channels) {
     badge.textContent = ch.source;
     tdSource.append(badge);
     tr.append(tdSource);
+
+    // Health status
+    const tdHealth = document.createElement('td');
+    tdHealth.append(createHealthBadge(ch.health, ch.healthDetail));
+    tr.append(tdHealth);
 
     // Actions
     const tdActions = document.createElement('td');
@@ -1066,6 +1176,29 @@ $('batchUnhideBtn').onclick = () => batchEditorAction({ hidden: false }, '%d kan
 $('batchLockBtn').onclick = () => batchEditorAction({ locked: true }, '%d kanal kilitlensin mi?');
 $('batchUnlockBtn').onclick = () => batchEditorAction({ locked: false }, '%d kanalın kilidi açılsın mı?');
 $('batchRemoveBtn').onclick = () => batchEditorAction({ removeFromMain: true }, '%d IPTV kanalı ana listeden çıkarılsın mı?');
+$('edHealthCheckBtn').onclick = () => {
+  const selected = Array.from(edSelectedKeys);
+  if (selected.length) {
+    startHealthCheck({ keys: selected });
+  } else {
+    startHealthCheck({
+      keys: currentEdChannels.filter(c => c.isIptv).map(c => c.key),
+      category: $('editorCategorySelect').value,
+      query: $('editorSearch').value.trim()
+    });
+  }
+};
+$('edHealthStopBtn').onclick = stopHealthCheck;
+$('selHealthCheckBtn').onclick = () => {
+  startHealthCheck({
+    sourceId: selSourceId,
+    category: $('selCategory').value,
+    query: $('selSearch').value.trim(),
+    selectedOnly: $('selOnlySelected').checked,
+    keys: currentSelChannels.map(c => c.key)
+  });
+};
+$('selHealthStopBtn').onclick = stopHealthCheck;
 
 document.querySelectorAll('.filter-btn').forEach(btn => {
   btn.onclick = () => {

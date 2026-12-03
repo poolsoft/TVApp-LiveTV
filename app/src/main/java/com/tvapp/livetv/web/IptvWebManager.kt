@@ -27,12 +27,14 @@ internal class IptvWebManager(
     private val context: Context,
     private val scope: CoroutineScope,
     private val operationGate: IptvOperationGate,
+    private val enableTimeout: Boolean = true,
     private val onState: (busy: Boolean, message: String, changed: Boolean) -> Unit,
     private val onExpired: () -> Unit,
 ) {
     private val repository = IptvRepository(context)
     private val channelRepository by lazy { com.tvapp.livetv.data.ChannelRepository(context) }
     private val parentalControlStore by lazy { com.tvapp.livetv.settings.ParentalControlStore(context) }
+    private val healthChecker = IptvStreamHealthChecker()
     private var server: IptvWebServer? = null
     private var expiry: Job? = null
     private val sessionTimeout = WebSessionTimeout()
@@ -70,20 +72,25 @@ internal class IptvWebManager(
         }
         started.start()
         sessionTimeout.touch()
-        expiry = scope.launch {
-            while (true) {
-                delay(1_000)
-                if (sessionTimeout.isExpired(operationGate.isBusy)) {
-                    stop()
-                    onExpired()
-                    break
+        if (enableTimeout) {
+            expiry = scope.launch {
+                while (true) {
+                    delay(1_000)
+                    if (sessionTimeout.isExpired(operationGate.isBusy)) {
+                        stop()
+                        onExpired()
+                        break
+                    }
                 }
             }
         }
         return started.url to started.pairingCode
     }
 
+    fun currentSession(): Pair<String, String>? = server?.let { it.url to it.pairingCode }
+
     fun stop() {
+        healthChecker.stopCheck()
         synchronized(this) { stopped = true; server?.close(); server = null }
         expiry?.cancel()
         expiry = null
@@ -167,6 +174,7 @@ internal class IptvWebManager(
 
             val arr = JSONArray()
             channels.forEach { c ->
+                val health = healthChecker.resultFor(c.sourceKey)
                 arr.put(
                     JSONObject()
                         .put("key", c.sourceKey)
@@ -174,6 +182,8 @@ internal class IptvWebManager(
                         .put("group", c.groupTitle.orEmpty())
                         .put("selected", c.selected)
                         .put("logo", c.logoUrl.orEmpty())
+                        .put("health", health?.status?.wireValue.orEmpty())
+                        .put("healthDetail", health?.detail.orEmpty())
                 )
             }
             return WebReply(200, JSONObject()
@@ -202,6 +212,111 @@ internal class IptvWebManager(
                 onState(false, message, true)
             }
             return WebReply(200, JSONObject().put("success", true).put("count", keys.size).toString())
+        }
+        if (action == "health_check_start") {
+            sessionTimeout.touch()
+            val keysJson = data.optJSONArray("keys")
+            val explicitKeys = mutableListOf<String>()
+            if (keysJson != null) {
+                for (i in 0 until keysJson.length()) {
+                    val k = keysJson.optString(i)
+                    if (k.isNotBlank()) explicitKeys.add(k)
+                }
+            }
+            val targetKeys = if (explicitKeys.isNotEmpty()) {
+                explicitKeys.take(MAX_HEALTH_CHECK_KEYS)
+            } else if (data.has("sourceId")) {
+                val sourceId = data.optLong("sourceId")
+                val rawCategory = data.optString("category")
+                val category = if (rawCategory.isBlank() || rawCategory == "ALL") null else rawCategory
+                val query = data.optString("query").trim()
+                val selectedOnly = data.optBoolean("selectedOnly", false)
+                withContext(Dispatchers.IO) {
+                    repository.selectionPage(sourceId, category, query, selectedOnly, MAX_HEALTH_CHECK_KEYS, 0)
+                        .map { it.sourceKey }
+                }
+            } else {
+                val rawCategory = data.optString("category")
+                val category = if (rawCategory.isBlank() || rawCategory == "ALL") null else rawCategory
+                val query = data.optString("query").trim().lowercase()
+                withContext(Dispatchers.IO) {
+                    channelRepository.channels(includeHidden = true).getOrElse { emptyList() }
+                        .asSequence()
+                        .filter { it.source == com.tvapp.livetv.model.LiveChannel.Source.IPTV }
+                        .filter { category == null || it.groupTitle == category }
+                        .filter {
+                            query.isEmpty() ||
+                                it.displayName.lowercase().contains(query) ||
+                                it.displayNumber.lowercase().contains(query)
+                        }
+                        .map { it.sourceKey }
+                        .take(MAX_HEALTH_CHECK_KEYS)
+                        .toList()
+                }
+            }
+            healthChecker.startCheck(targetKeys, scope) { key ->
+                withContext(Dispatchers.IO) { repository.channel(key) }
+            }
+            val snap = healthChecker.snapshot()
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("started", targetKeys.isNotEmpty())
+                    .put("running", snap.running)
+                    .put("total", snap.total)
+                    .put("checked", snap.checked)
+                    .put("working", snap.working)
+                    .put("broken", snap.broken)
+                    .toString(),
+            )
+        }
+        if (action == "health_check_stop") {
+            sessionTimeout.touch()
+            healthChecker.stopCheck()
+            val snap = healthChecker.snapshot()
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("running", snap.running)
+                    .put("total", snap.total)
+                    .put("checked", snap.checked)
+                    .put("working", snap.working)
+                    .put("broken", snap.broken)
+                    .toString(),
+            )
+        }
+        if (action == "health_check_status") {
+            sessionTimeout.touch()
+            val keysJson = data.optJSONArray("keys")
+            val requestedKeys = mutableListOf<String>()
+            if (keysJson != null) {
+                for (i in 0 until keysJson.length()) {
+                    val k = keysJson.optString(i)
+                    if (k.isNotBlank()) requestedKeys.add(k)
+                }
+            }
+            val snap = healthChecker.snapshot()
+            val resultsJson = JSONObject()
+            healthChecker.resultsForKeys(requestedKeys).forEach { (key, res) ->
+                resultsJson.put(
+                    key,
+                    JSONObject()
+                        .put("status", res.status.wireValue)
+                        .put("detail", res.detail)
+                        .put("code", res.httpCode ?: JSONObject.NULL),
+                )
+            }
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("running", snap.running)
+                    .put("total", snap.total)
+                    .put("checked", snap.checked)
+                    .put("working", snap.working)
+                    .put("broken", snap.broken)
+                    .put("results", resultsJson)
+                    .toString(),
+            )
         }
         if (action == "set_filtered_channel_selection") {
             sessionTimeout.touch()
@@ -255,6 +370,10 @@ internal class IptvWebManager(
                     "fav" -> ch.favorite
                     "hidden" -> ch.hidden
                     "locked" -> ch.locked || (ch.sourceKey in lockedKeys)
+                    "broken" -> {
+                        val status = healthChecker.resultFor(ch.sourceKey)?.status
+                        status == StreamHealthStatus.BROKEN || status == StreamHealthStatus.TIMEOUT
+                    }
                     else -> true
                 }
             }
@@ -263,6 +382,7 @@ internal class IptvWebManager(
             val paged = filtered.drop(page * pageSize).take(pageSize)
             val arr = JSONArray()
             paged.forEach { ch ->
+                val health = healthChecker.resultFor(ch.sourceKey)
                 arr.put(
                     JSONObject()
                         .put("key", ch.sourceKey)
@@ -275,6 +395,8 @@ internal class IptvWebManager(
                         .put("hidden", ch.hidden)
                         .put("locked", ch.locked || (ch.sourceKey in lockedKeys))
                         .put("logo", ch.logoUrl.orEmpty())
+                        .put("health", health?.status?.wireValue.orEmpty())
+                        .put("healthDetail", health?.detail.orEmpty())
                 )
             }
             return WebReply(200, JSONObject()
@@ -347,6 +469,111 @@ internal class IptvWebManager(
                 onState(false, message, true)
             }
             return WebReply(200, JSONObject().put("success", true).put("count", keys.size).toString())
+        }
+        if (action == "health_check_start") {
+            sessionTimeout.touch()
+            val keysJson = data.optJSONArray("keys")
+            val explicitKeys = mutableListOf<String>()
+            if (keysJson != null) {
+                for (i in 0 until keysJson.length()) {
+                    val k = keysJson.optString(i)
+                    if (k.isNotBlank()) explicitKeys.add(k)
+                }
+            }
+            val targetKeys = if (explicitKeys.isNotEmpty()) {
+                explicitKeys.take(MAX_HEALTH_CHECK_KEYS)
+            } else if (data.has("sourceId")) {
+                val sourceId = data.optLong("sourceId")
+                val rawCategory = data.optString("category")
+                val category = if (rawCategory.isBlank() || rawCategory == "ALL") null else rawCategory
+                val query = data.optString("query").trim()
+                val selectedOnly = data.optBoolean("selectedOnly", false)
+                withContext(Dispatchers.IO) {
+                    repository.selectionPage(sourceId, category, query, selectedOnly, MAX_HEALTH_CHECK_KEYS, 0)
+                        .map { it.sourceKey }
+                }
+            } else {
+                val rawCategory = data.optString("category")
+                val category = if (rawCategory.isBlank() || rawCategory == "ALL") null else rawCategory
+                val query = data.optString("query").trim().lowercase()
+                withContext(Dispatchers.IO) {
+                    channelRepository.channels(includeHidden = true).getOrElse { emptyList() }
+                        .asSequence()
+                        .filter { it.source == com.tvapp.livetv.model.LiveChannel.Source.IPTV }
+                        .filter { category == null || it.groupTitle == category }
+                        .filter {
+                            query.isEmpty() ||
+                                it.displayName.lowercase().contains(query) ||
+                                it.displayNumber.lowercase().contains(query)
+                        }
+                        .map { it.sourceKey }
+                        .take(MAX_HEALTH_CHECK_KEYS)
+                        .toList()
+                }
+            }
+            healthChecker.startCheck(targetKeys, scope) { key ->
+                withContext(Dispatchers.IO) { repository.channel(key) }
+            }
+            val snap = healthChecker.snapshot()
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("started", targetKeys.isNotEmpty())
+                    .put("running", snap.running)
+                    .put("total", snap.total)
+                    .put("checked", snap.checked)
+                    .put("working", snap.working)
+                    .put("broken", snap.broken)
+                    .toString(),
+            )
+        }
+        if (action == "health_check_stop") {
+            sessionTimeout.touch()
+            healthChecker.stopCheck()
+            val snap = healthChecker.snapshot()
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("running", snap.running)
+                    .put("total", snap.total)
+                    .put("checked", snap.checked)
+                    .put("working", snap.working)
+                    .put("broken", snap.broken)
+                    .toString(),
+            )
+        }
+        if (action == "health_check_status") {
+            sessionTimeout.touch()
+            val keysJson = data.optJSONArray("keys")
+            val requestedKeys = mutableListOf<String>()
+            if (keysJson != null) {
+                for (i in 0 until keysJson.length()) {
+                    val k = keysJson.optString(i)
+                    if (k.isNotBlank()) requestedKeys.add(k)
+                }
+            }
+            val snap = healthChecker.snapshot()
+            val resultsJson = JSONObject()
+            healthChecker.resultsForKeys(requestedKeys).forEach { (key, res) ->
+                resultsJson.put(
+                    key,
+                    JSONObject()
+                        .put("status", res.status.wireValue)
+                        .put("detail", res.detail)
+                        .put("code", res.httpCode ?: JSONObject.NULL),
+                )
+            }
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("running", snap.running)
+                    .put("total", snap.total)
+                    .put("checked", snap.checked)
+                    .put("working", snap.working)
+                    .put("broken", snap.broken)
+                    .put("results", resultsJson)
+                    .toString(),
+            )
         }
         return withContext(Dispatchers.Main.immediate) {
             if (operationGate.isBusy || server == null) return@withContext WebReply(409)
@@ -551,6 +778,14 @@ internal class IptvWebManager(
             "nextPage" to R.string.web_next_page,
             "savedToast" to R.string.web_saved_toast,
             "noChannelsFound" to R.string.web_no_channels_found,
+            "filterBroken" to R.string.web_filter_broken,
+            "healthCheck" to R.string.web_health_check,
+            "healthStop" to R.string.web_health_stop,
+            "healthWorking" to R.string.web_health_working,
+            "healthBroken" to R.string.web_health_broken,
+            "healthTimeout" to R.string.web_health_timeout,
+            "healthProgress" to R.string.web_health_progress,
         )
+        private const val MAX_HEALTH_CHECK_KEYS = 500
     }
 }

@@ -1014,4 +1014,15 @@
     <string name="web_next_page">Sonraki →</string>
     <string name="web_saved_toast">Kaydedildi</string>
     <string name="web_no_channels_found">Kanal bulunamadı.</string>
+    <string name="web_admin_always_on">Web yönetimini sürekli açık tut</string>
+    <string name="settings_desc_web_admin_always_on">Uygulama açık olduğu sürece yerel ağda web editörü zaman aşımı olmadan çalıştırır</string>
+    <string name="web_admin_status_label">Web yönetim adresi</string>
+    <string name="web_admin_starting">Başlatılıyor…</string>
+    <string name="web_filter_broken">🔴 Çalışmayanlar</string>
+    <string name="web_health_check">🩺 Çalışırlık Kontrolü</string>
+    <string name="web_health_stop">⏹ Durdur</string>
+    <string name="web_health_working">Çalışıyor</string>
+    <string name="web_health_broken">Çalışmıyor</string>
+    <string name="web_health_timeout">Zaman aşımı</string>
+    <string name="web_health_progress">Kontrol: %1$d / %2$d · 🟢 %3$d · 🔴 %4$d</string>
 </resources>

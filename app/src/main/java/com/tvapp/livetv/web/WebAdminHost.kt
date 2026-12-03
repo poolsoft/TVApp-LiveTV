@@ -1,0 +1,105 @@
+package com.tvapp.livetv.web
+
+import android.content.Context
+import com.tvapp.livetv.R
+import com.tvapp.livetv.diagnostics.CrashReportStore
+import com.tvapp.livetv.settings.WebAdminPreferencesStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/**
+ * Uygulama acik kaldigi surece yerel agda surekli web yonetim sunucusunu yonetir.
+ */
+object WebAdminHost {
+    internal val operationGate = IptvOperationGate()
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var webManager: IptvWebManager? = null
+    private var startJob: Job? = null
+    private var activeUrl: String? = null
+    private var activeCode: String? = null
+    private var lastMessage: String = ""
+    private var uiListener: ((busy: Boolean, message: String, changed: Boolean) -> Unit)? = null
+
+    fun startIfEnabled(context: Context) {
+        if (WebAdminPreferencesStore(context).alwaysOnEnabled) {
+            startPersistent(context)
+        }
+    }
+
+    fun startPersistent(
+        context: Context,
+        onStarted: ((Pair<String, String>?) -> Unit)? = null,
+    ) {
+        val existing = activeSession()
+        if (existing != null) {
+            onStarted?.invoke(existing)
+            return
+        }
+        if (startJob?.isActive == true) {
+            onStarted?.invoke(null)
+            return
+        }
+        val appContext = context.applicationContext
+        val manager = IptvWebManager(
+            context = appContext,
+            scope = appScope,
+            operationGate = operationGate,
+            enableTimeout = false,
+            onState = { busy, message, changed ->
+                lastMessage = message
+                uiListener?.invoke(busy, message, changed)
+            },
+            onExpired = {
+                stopPersistent()
+            },
+        )
+        webManager = manager
+        lastMessage = appContext.getString(R.string.web_ready)
+        startJob = appScope.launch {
+            try {
+                val session = manager.start()
+                activeUrl = session.first
+                activeCode = session.second
+                onStarted?.invoke(session)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                CrashReportStore(appContext).recordDebug(
+                    "WEB_ADMIN_PERSISTENT_FAILURE | ${error.javaClass.simpleName}: ${error.message}",
+                )
+                stopPersistent()
+                onStarted?.invoke(null)
+            }
+        }
+    }
+
+    fun stopPersistent() {
+        startJob?.cancel()
+        startJob = null
+        webManager?.stop()
+        webManager = null
+        activeUrl = null
+        activeCode = null
+        lastMessage = ""
+    }
+
+    fun activeSession(): Pair<String, String>? {
+        val managerSession = webManager?.currentSession()
+        if (managerSession != null) return managerSession
+        val url = activeUrl ?: return null
+        val code = activeCode ?: return null
+        return url to code
+    }
+
+    fun isRunning(): Boolean = webManager != null
+
+    fun latestMessage(): String = lastMessage
+
+    fun setUiListener(listener: ((busy: Boolean, message: String, changed: Boolean) -> Unit)?) {
+        uiListener = listener
+    }
+}

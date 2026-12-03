@@ -3989,18 +3989,27 @@ class MainActivity : TvRemoteActivity() {
                 getString(R.string.iptv_library_vod),
                 getString(R.string.iptv_library_continue),
             )
-            val container = LinearLayout(this@MainActivity).apply {
+            val dialogThemeContext = android.view.ContextThemeWrapper(
+                this@MainActivity,
+                R.style.Theme_TVApp_Dialog,
+            )
+            val container = LinearLayout(dialogThemeContext).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(24.dp, 8.dp, 24.dp, 4.dp)
             }
             fun labeledSpinner(label: Int): Spinner {
-                container.addView(TextView(this@MainActivity).apply {
+                container.addView(TextView(dialogThemeContext).apply {
                     setText(label)
                     setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
                     textSize = 13f
                     setPadding(0, 12.dp, 0, 4.dp)
                 })
-                return Spinner(this@MainActivity).also(container::addView)
+                return Spinner(dialogThemeContext).apply {
+                    setBackgroundResource(R.drawable.bg_settings_card)
+                    setPopupBackgroundResource(R.color.dialog_bg_surface)
+                    minimumHeight = 44.dp
+                    setPadding(12.dp, 6.dp, 12.dp, 6.dp)
+                }.also(container::addView)
             }
             val sourceSpinner = labeledSpinner(R.string.iptv_library_sources)
             val typeSpinner = labeledSpinner(R.string.iptv_library_content_type)
@@ -4064,7 +4073,7 @@ class MainActivity : TvRemoteActivity() {
             }
             refreshCategories(savedCategory)
 
-            val dialog = AlertDialog.Builder(this@MainActivity)
+            val dialog = AlertDialog.Builder(this@MainActivity, R.style.Theme_TVApp_Dialog)
                 .setTitle(R.string.iptv_library_filter_title)
                 .setView(container)
                 .setPositiveButton(R.string.apply, null)
@@ -4167,11 +4176,28 @@ class MainActivity : TvRemoteActivity() {
         return false
     }
 
-    private fun dialogSpinnerAdapter(items: List<String>) = ArrayAdapter(
+    private fun dialogSpinnerAdapter(items: List<String>) = object : ArrayAdapter<String>(
         this,
         android.R.layout.simple_spinner_dropdown_item,
         items,
-    )
+    ) {
+        override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+            val view = super.getView(position, convertView, parent) as TextView
+            view.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+            view.textSize = 14.5f
+            view.setPadding(8.dp, 6.dp, 8.dp, 6.dp)
+            return view
+        }
+
+        override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+            val view = super.getDropDownView(position, convertView, parent) as TextView
+            view.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+            view.setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.dialog_bg_surface))
+            view.textSize = 14.5f
+            view.setPadding(16.dp, 12.dp, 16.dp, 12.dp)
+            return view
+        }
+    }
 
     private fun applyIptvLibraryFilter(
         sourceId: Long,

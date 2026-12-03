@@ -61,8 +61,10 @@ import com.tvapp.livetv.platform.resolveExperienceMode
 import com.tvapp.livetv.settings.ExperienceModeOverride
 import com.tvapp.livetv.settings.ExperienceModePreferencesStore
 import com.tvapp.livetv.settings.MultiViewPreferencesStore
+import com.tvapp.livetv.settings.WebAdminPreferencesStore
 import com.tvapp.livetv.settings.ayarAramaEslesirMi
 import com.tvapp.livetv.settings.ayarDegerAdimla
+import com.tvapp.livetv.web.WebAdminHost
 import com.tvapp.livetv.update.AppUpdateManager
 import com.tvapp.livetv.tifinput.IptvInputChannelSyncRepository
 import com.tvapp.livetv.tifinput.IptvInputResolver
@@ -95,6 +97,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
     private lateinit var iptvPlaybackStore: IptvPlaybackPreferencesStore
     private lateinit var experienceModeStore: ExperienceModePreferencesStore
     private lateinit var multiViewPreferencesStore: MultiViewPreferencesStore
+    private lateinit var webAdminStore: WebAdminPreferencesStore
     private lateinit var debugLogStore: DebugLogStore
     private var current = DisplayPreferences()
     private var changed = false
@@ -143,6 +146,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         iptvPlaybackStore = IptvPlaybackPreferencesStore(this)
         experienceModeStore = ExperienceModePreferencesStore(this)
         multiViewPreferencesStore = MultiViewPreferencesStore(this)
+        webAdminStore = WebAdminPreferencesStore(this)
         debugLogStore = DebugLogStore(this)
         logoCachePreferences = logoCacheStore.load()
         current = displayStore.load()
@@ -620,6 +624,33 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                 getString(R.string.iptv_input_sync),
                 clicked = ::syncIptvInput,
             )
+        }
+        toggle(
+            R.string.web_admin_always_on,
+            webAdminStore.alwaysOnEnabled,
+            R.string.settings_desc_web_admin_always_on,
+        ) { enabled ->
+            webAdminStore.alwaysOnEnabled = enabled
+            markChanged()
+            if (enabled) {
+                WebAdminHost.startPersistent(this) {
+                    if (!isFinishing && !isDestroyed && selectedPage == SettingsPage.IPTV_EPG) {
+                        showPage(SettingsPage.IPTV_EPG, moveFocusToTab = false)
+                    }
+                }
+            } else {
+                WebAdminHost.stopPersistent()
+            }
+            showPage(SettingsPage.IPTV_EPG, moveFocusToTab = false)
+        }
+        val activeWebSession = WebAdminHost.activeSession()
+        if (webAdminStore.alwaysOnEnabled || activeWebSession != null) {
+            val statusText = if (activeWebSession != null) {
+                "${activeWebSession.first} · ${getString(R.string.web_code)}: ${activeWebSession.second}"
+            } else {
+                getString(R.string.web_admin_starting)
+            }
+            info(R.string.web_admin_status_label, statusText)
         }
 
         section(R.string.playback_settings)
