@@ -219,11 +219,19 @@ class ChannelAdapter(
         private val binding: ItemChannelBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
         private var appliedTheme: com.tvapp.livetv.settings.OsdTheme? = null
+        private var appliedPalette: com.tvapp.livetv.settings.AppColorPalette? = null
 
         fun bind(channel: LiveChannel, program: ProgramSummary?) = with(binding) {
-            if (appliedTheme != rowOptions.osdTheme) {
-                root.setBackgroundResource(OsdThemeAppearance.rowBackground(rowOptions.osdTheme))
+            if (appliedTheme != rowOptions.osdTheme || appliedPalette != rowOptions.colorPalette) {
+                root.background = AppPaletteAppearance.kanalSatirArkaPlani(
+                    root.context,
+                    rowOptions.osdTheme,
+                    rowOptions.colorPalette,
+                )
+                channelPlayingIndicator.setBackgroundColor(rowOptions.colorPalette.anaVurgu)
+                programProgress.progressTintList = ColorStateList.valueOf(rowOptions.colorPalette.anaVurgu)
                 appliedTheme = rowOptions.osdTheme
+                appliedPalette = rowOptions.colorPalette
             }
             val metrics = root.resources.displayMetrics
             val screenHeight = metrics.heightPixels
@@ -401,6 +409,7 @@ class ChannelAdapter(
 
 data class ChannelRowOptions(
     val osdTheme: com.tvapp.livetv.settings.OsdTheme = com.tvapp.livetv.settings.OsdTheme.DEFAULT,
+    val colorPalette: com.tvapp.livetv.settings.AppColorPalette = com.tvapp.livetv.settings.AppColorPalette.OCEAN_BLUE,
     val showLogo: Boolean = false,
     val showProgram: Boolean = true,
     val showProgress: Boolean = true,

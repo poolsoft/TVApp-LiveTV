@@ -1,6 +1,7 @@
 package com.tvapp.livetv
 
 import android.app.PictureInPictureParams
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.content.ActivityNotFoundException
@@ -106,6 +107,7 @@ import com.tvapp.livetv.platform.LiveLaunchTarget
 import com.tvapp.livetv.platform.resourcePolicyFor
 import com.tvapp.livetv.platform.resolveExperienceMode
 import com.tvapp.livetv.image.ChannelLogoLoader
+import com.tvapp.livetv.settings.AppColorPalette
 import com.tvapp.livetv.settings.ChannelPanelSide
 import com.tvapp.livetv.settings.ChannelListFilterStore
 import com.tvapp.livetv.settings.ChannelTrackPreferenceStore
@@ -2977,7 +2979,7 @@ class MainActivity : TvRemoteActivity() {
         val fullText = "$label  $value"
         view.text = SpannableString(fullText).apply {
             setSpan(
-                ForegroundColorSpan(ContextCompat.getColor(this@MainActivity, R.color.accent)),
+                ForegroundColorSpan(displayPreferences.colorPalette.anaVurgu),
                 label.length + 2,
                 fullText.length,
                 Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
@@ -3172,6 +3174,7 @@ class MainActivity : TvRemoteActivity() {
         adapter.applyRowOptions(
             ChannelRowOptions(
                 osdTheme = osdTheme,
+                colorPalette = displayPreferences.colorPalette,
                 showLogo = displayPreferences.showChannelLogo,
                 showProgram = displayPreferences.showChannelProgram,
                 showProgress = displayPreferences.showChannelProgress,
@@ -3180,8 +3183,15 @@ class MainActivity : TvRemoteActivity() {
         )
         binding.infoBar.background.mutate().alpha =
             (displayPreferences.infoBarOpacityPercent * 255 / 100).coerceIn(0, 255)
-        com.tvapp.livetv.ui.OsdThemeAppearance.apply(osdTheme, binding.channelPanel, binding.infoCard,
-            displayPreferences.channelPanelOpacityPercent, displayPreferences.infoBarOpacityPercent)
+        com.tvapp.livetv.ui.OsdThemeAppearance.apply(
+            osdTheme,
+            binding.channelPanel,
+            binding.infoCard,
+            displayPreferences.channelPanelOpacityPercent,
+            displayPreferences.infoBarOpacityPercent,
+            displayPreferences.colorPalette,
+        )
+        applyColorPalette(displayPreferences.colorPalette)
 
         (binding.channelPanel.layoutParams as FrameLayout.LayoutParams).apply {
             gravity = if (displayPreferences.channelPanelSide == ChannelPanelSide.LEFT) {
@@ -3196,6 +3206,20 @@ class MainActivity : TvRemoteActivity() {
         if (!displayPreferences.showNextProgram) binding.nextProgram.visibility = View.GONE
         if (!displayPreferences.subtitlesEnabled) playback.selectSubtitle(null)
         startDiagnosticsObservation()
+    }
+
+    private fun applyColorPalette(palette: AppColorPalette) {
+        val vurguTint = ColorStateList.valueOf(palette.anaVurgu)
+        binding.nowNumber.setTextColor(palette.anaVurgu)
+        binding.infoProgress.progressTintList = vurguTint
+        binding.iptvControlProgress.progressTintList = vurguTint
+        binding.vodProgressBar.progressTintList = vurguTint
+        binding.vodVolumeBar.progressTintList = vurguTint
+        binding.iptvBufferingSpinner.indeterminateTintList = vurguTint
+        binding.iptvBufferingCorner.indeterminateTintList = vurguTint
+        binding.vodEpisodesCount.setTextColor(palette.anaVurgu)
+        binding.inputSummary.setTextColor(palette.anaVurgu)
+        multiViewController.setColorPalette(palette)
     }
 
     private fun applyExperienceMode() {
@@ -5117,7 +5141,7 @@ class MainActivity : TvRemoteActivity() {
         if (value.isEmpty()) {
             addView(TextView(this@MainActivity).apply {
                 text = key
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent))
+                setTextColor(displayPreferences.colorPalette.anaVurgu)
                 textSize = 14f
                 setTypeface(typeface, Typeface.BOLD)
                 setPadding(dp(10), dp(14), dp(10), dp(8))
@@ -5134,7 +5158,7 @@ class MainActivity : TvRemoteActivity() {
             if (index % 2 == 0) setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.system_info_row))
             addView(TextView(this@MainActivity).apply {
                 text = key
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent))
+                setTextColor(displayPreferences.colorPalette.anaVurgu)
                 textSize = 13f
                 setPadding(0, 0, dp(12), 0)
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.36f))

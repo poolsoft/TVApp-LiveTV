@@ -290,6 +290,14 @@
     <string name="settings_title">TV ayarları</string>
     <string name="settings_remote_hint">Sekmeler: ◀/▶ · Satırlar: ▲/▼ · Değer: ◀/▶ veya OK</string>
     <string name="settings_tab_appearance">Görünüm</string>
+    <string name="color_palette">Renk Paleti</string>
+    <string name="settings_desc_color_palette">Uygulama genelindeki vurgu, odak ve ilerleme çubuğu rengini seçer.</string>
+    <string name="palette_ocean_blue">Okyanus</string>
+    <string name="palette_emerald_green">Zümrüt</string>
+    <string name="palette_amber_gold">Kehribar</string>
+    <string name="palette_ruby_red">Yakut</string>
+    <string name="palette_amethyst_purple">Ametist</string>
+    <string name="palette_teal_cyan">Turkuaz</string>
     <string name="osd_theme">Kanal listesi ve infobar teması</string>
     <string name="osd_theme_default">Varsayılan (mevcut görünüm)</string>
     <string name="osd_theme_glass">Glass (hafif cam görünümü)</string>

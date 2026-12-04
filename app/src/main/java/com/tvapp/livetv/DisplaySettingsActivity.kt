@@ -35,8 +35,10 @@ import androidx.core.os.LocaleListCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
+import com.tvapp.livetv.settings.AppColorPalette
 import com.tvapp.livetv.settings.AppLanguage
 import com.tvapp.livetv.settings.AppLanguageStore
+import com.tvapp.livetv.ui.AppPaletteAppearance
 import com.tvapp.livetv.settings.ChannelPanelSide
 import com.tvapp.livetv.settings.DebugLogStore
 import com.tvapp.livetv.settings.DisplayPreferences
@@ -276,9 +278,10 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                     ).apply {
                         if (index > 0) topMargin = dp(6)
                     }
-                    background = AppCompatResources.getDrawable(
+                    background = AppPaletteAppearance.ayarSekmeArkaPlani(
                         this@DisplaySettingsActivity,
-                        R.drawable.bg_settings_master_tab,
+                        current.colorPalette,
+                        isMasterDetail,
                     )
                     gravity = Gravity.CENTER_VERTICAL or Gravity.START
                     setPadding(dp(16), 0, dp(16), 0)
@@ -290,9 +293,10 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                     ).apply {
                         if (index > 0) marginStart = dp(8)
                     }
-                    background = AppCompatResources.getDrawable(
+                    background = AppPaletteAppearance.ayarSekmeArkaPlani(
                         this@DisplaySettingsActivity,
-                        R.drawable.bg_settings_chip,
+                        current.colorPalette,
+                        masterDetail = false,
                     )
                     gravity = Gravity.CENTER
                     setPadding(dp(18), 0, dp(18), 0)
@@ -301,8 +305,9 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                 isFocusable = true
                 isClickable = true
                 setText(page.titleRes)
-                val renkListesi = getColorStateList(
-                    if (isMasterDetail) R.color.settings_tab_text else R.color.settings_chip_text,
+                val renkListesi = AppPaletteAppearance.ayarSekmeMetinRengi(
+                    getColor(R.color.text_primary),
+                    getColor(R.color.text_secondary),
                 )
                 setTextColor(renkListesi)
                 AppCompatResources.getDrawable(this@DisplaySettingsActivity, page.iconRes)?.mutate()?.let { ikon ->
@@ -435,6 +440,8 @@ class DisplaySettingsActivity : TvRemoteActivity() {
     }
 
     private fun buildAppearanceSettings() {
+        section(R.string.color_palette)
+        renkPaletiSecici()
         if (!BuildConfig.MOBILE_UI_ENABLED) {
             section(R.string.osd_theme)
             choice(
@@ -908,7 +915,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                 setMargins(dp(6), if (content.childCount == 0) dp(4) else dp(16), dp(6), dp(6))
             }
             text = getString(titleRes)
-            setTextColor(getColor(R.color.accent))
+            setTextColor(current.colorPalette.anaVurgu)
             textSize = 13.5f
             typeface = Typeface.DEFAULT_BOLD
             letterSpacing = 0.04f
@@ -971,12 +978,21 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                 layoutParams = LinearLayout.LayoutParams(dp(170), dp(52)).apply {
                     marginEnd = dp(8)
                 }
-                background = AppCompatResources.getDrawable(this@DisplaySettingsActivity, R.drawable.bg_settings_chip)
+                background = AppPaletteAppearance.ayarSekmeArkaPlani(
+                    this@DisplaySettingsActivity,
+                    current.colorPalette,
+                    masterDetail = false,
+                )
                 gravity = Gravity.CENTER
                 isFocusable = true
                 isClickable = true
                 setText(titleRes)
-                setTextColor(getColorStateList(R.color.settings_chip_text))
+                setTextColor(
+                    AppPaletteAppearance.ayarSekmeMetinRengi(
+                        getColor(R.color.text_primary),
+                        getColor(R.color.text_secondary),
+                    ),
+                )
                 textSize = 13.5f
                 maxLines = 2
                 setPadding(dp(12), dp(4), dp(12), dp(4))
@@ -1018,7 +1034,10 @@ class DisplaySettingsActivity : TvRemoteActivity() {
 
         val track = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(44), dp(24))
-            background = AppCompatResources.getDrawable(this@DisplaySettingsActivity, R.drawable.bg_settings_switch_track)
+            background = AppPaletteAppearance.ayarAnahtarTrackArkaPlani(
+                this@DisplaySettingsActivity,
+                current.colorPalette,
+            )
             setPadding(dp(3), dp(3), dp(3), dp(3))
         }
         val thumb = View(this).apply {
@@ -1126,7 +1145,10 @@ class DisplaySettingsActivity : TvRemoteActivity() {
             }
             fun stepperButton(symbol: String, descRes: Int): TextView = TextView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(36), dp(34))
-                background = AppCompatResources.getDrawable(this@DisplaySettingsActivity, R.drawable.bg_settings_stepper_btn)
+                background = AppPaletteAppearance.ayarStepperButonArkaPlani(
+                    this@DisplaySettingsActivity,
+                    current.colorPalette,
+                )
                 gravity = Gravity.CENTER
                 text = symbol
                 contentDescription = getString(descRes)
@@ -1250,7 +1272,10 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                 if (hasInlineDescription) ViewGroup.LayoutParams.WRAP_CONTENT else dp(54),
             ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
             minimumHeight = dp(54)
-            background = AppCompatResources.getDrawable(this@DisplaySettingsActivity, R.drawable.bg_settings_row)
+            background = AppPaletteAppearance.ayarSatirArkaPlani(
+                this@DisplaySettingsActivity,
+                current.colorPalette,
+            )
             gravity = Gravity.CENTER_VERTICAL
             orientation = LinearLayout.HORIZONTAL
             isFocusable = true
@@ -1647,6 +1672,112 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()) {
             pendingApkUri = null
             startActivity(AppUpdateManager(this).installerIntent(uri))
+        }
+    }
+
+    private fun renkPaletiSecici() {
+        if (!satirAramayaUyuyorMu(R.string.color_palette, R.string.settings_desc_color_palette)) return
+        bekleyenBolumuOlustur()
+        val serit = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(8), dp(6), dp(8))
+        }
+        val kartlar = mutableMapOf<AppColorPalette, LinearLayout>()
+        val aciklama = getString(R.string.settings_desc_color_palette)
+        AppColorPalette.entries.forEach { palet ->
+            val secili = current.colorPalette == palet
+            val kart = LinearLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(82), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = dp(8)
+                }
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                background = AppPaletteAppearance.paletKartArkaPlani(
+                    this@DisplaySettingsActivity,
+                    palet,
+                    secili,
+                )
+                isFocusable = true
+                isClickable = true
+                contentDescription = "${getString(R.string.color_palette)}: ${getString(palet.adRes)}"
+                setOnFocusChangeListener { target, focused ->
+                    if (focused) updateDescriptionBar(aciklama)
+                    target.animate()
+                        .scaleX(if (focused) 1.03f else 1f)
+                        .scaleY(if (focused) 1.03f else 1f)
+                        .setDuration(80L)
+                        .start()
+                }
+                setOnClickListener {
+                    if (current.colorPalette == palet) return@setOnClickListener
+                    update { copy(colorPalette = palet) }
+                    canliPaletYenile(palet)
+                }
+            }
+            val daire = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+                background = AppPaletteAppearance.paletDaireArkaPlani(
+                    this@DisplaySettingsActivity,
+                    palet.anaVurgu,
+                    secili,
+                )
+                gravity = Gravity.CENTER
+                text = if (secili) "✓" else ""
+                setTextColor(Color.WHITE)
+                textSize = 15f
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            val ad = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(6) }
+                text = getString(palet.adRes)
+                setTextColor(getColor(if (secili) R.color.text_primary else R.color.text_secondary))
+                textSize = 11.5f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                if (secili) typeface = Typeface.DEFAULT_BOLD
+            }
+            kart.addView(daire)
+            kart.addView(ad)
+            kartlar[palet] = kart
+            if (firstContentFocusable == null) firstContentFocusable = kart
+            serit.addView(kart)
+        }
+        val kaydirma = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            isFocusable = false
+            clipToPadding = false
+            addView(serit)
+        }
+        val parent = currentCard ?: content
+        parent.addView(
+            kaydirma,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        paletKartlari = kartlar
+    }
+
+    private var paletKartlari: Map<AppColorPalette, LinearLayout> = emptyMap()
+
+    private fun canliPaletYenile(secilenPalet: AppColorPalette) {
+        buildTabs()
+        tabViews.forEachIndexed { index, tab ->
+            tab.isSelected = index == selectedPage.ordinal
+        }
+        if (aramaSorgusu.isNotBlank()) {
+            buildSearchResults()
+        } else {
+            buildSettings(selectedPage)
+        }
+        content.post {
+            paletKartlari[secilenPalet]?.requestFocus()
         }
     }
 

@@ -26,8 +26,10 @@ import com.tvapp.livetv.platform.DeviceResourcePolicy
 import com.tvapp.livetv.data.IptvRepository
 import com.tvapp.livetv.databinding.ActivityMainBinding
 import com.tvapp.livetv.model.LiveChannel
+import com.tvapp.livetv.settings.AppColorPalette
 import com.tvapp.livetv.settings.MultiViewPreset
 import com.tvapp.livetv.settings.MultiViewPresetStore
+import com.tvapp.livetv.ui.AppPaletteAppearance
 import com.tvapp.livetv.ui.MultiViewChannelAdapter
 import com.tvapp.livetv.ui.MultiViewFocusResolver
 import com.tvapp.livetv.ui.OsdCoordinator
@@ -98,6 +100,15 @@ class MultiViewController(
     val gridControllers = mutableListOf<IptvPlaybackController>()
     private val renderedGridKeys = mutableListOf<String?>()
     private var renderedGridTifKey: String? = null
+    private var colorPalette: AppColorPalette = AppColorPalette.OCEAN_BLUE
+
+    fun setColorPalette(palette: AppColorPalette) {
+        colorPalette = palette
+        if (iptvOverlayActive && iptvOverlayAudioActive) {
+            binding.secondaryIptvPlayerView.background =
+                AppPaletteAppearance.pipAktifCerceveArkaPlani(binding.root.context, colorPalette)
+        }
+    }
     private var gridTifSurfaceLayoutListenerAttached = false
 
     private val Int.dp: Int
@@ -241,7 +252,8 @@ class MultiViewController(
             playback.setMuted(true)
             iptvPlayback.setMuted(true)
             secondaryIptvPlayback.setMuted(false)
-            binding.secondaryIptvPlayerView.setBackgroundResource(R.drawable.bg_pip_border_active)
+            binding.secondaryIptvPlayerView.background =
+                AppPaletteAppearance.pipAktifCerceveArkaPlani(binding.root.context, colorPalette)
         } else {
             secondaryIptvPlayback.setMuted(true)
             playback.setMuted(false)

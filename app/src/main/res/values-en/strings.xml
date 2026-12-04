@@ -290,6 +290,14 @@
     <string name="settings_title">TV settings</string>
     <string name="settings_remote_hint">Tabs: ◀/▶ · Rows: ▲/▼ · Value: ◀/▶ or OK</string>
     <string name="settings_tab_appearance">Appearance</string>
+    <string name="color_palette">Color Palette</string>
+    <string name="settings_desc_color_palette">Selects the accent, focus, and progress bar color across the app.</string>
+    <string name="palette_ocean_blue">Ocean</string>
+    <string name="palette_emerald_green">Emerald</string>
+    <string name="palette_amber_gold">Amber</string>
+    <string name="palette_ruby_red">Ruby</string>
+    <string name="palette_amethyst_purple">Amethyst</string>
+    <string name="palette_teal_cyan">Teal</string>
     <string name="osd_theme">Channel list and info bar theme</string>
     <string name="osd_theme_default">Default (current appearance)</string>
     <string name="osd_theme_glass">Glass (lightweight glass look)</string>
