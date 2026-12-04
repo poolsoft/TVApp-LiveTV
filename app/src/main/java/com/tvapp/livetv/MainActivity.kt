@@ -2830,8 +2830,17 @@ class MainActivity : TvRemoteActivity() {
             onRetryPlayback = {
                 binding.playbackErrorRetryBtn.performClick()
             },
+            onResolveNextEpisode = { channelKey ->
+                withContext(Dispatchers.IO) {
+                    com.tvapp.livetv.data.VodRepository(this@MainActivity).nextEpisode(channelKey)
+                }
+            },
+            onPlayNextEpisode = { nextEp ->
+                handleVodSourceDeepLink(Intent().putExtra(EXTRA_VOD_SOURCE_KEY, nextEp.sourceKey))
+            },
         )
         controller.setup()
+        controller.setColorPalette(displayPreferences.colorPalette)
         vodPlayerOverlayController = controller
     }
 
@@ -3219,6 +3228,7 @@ class MainActivity : TvRemoteActivity() {
         binding.iptvBufferingCorner.indeterminateTintList = vurguTint
         binding.vodEpisodesCount.setTextColor(palette.anaVurgu)
         binding.inputSummary.setTextColor(palette.anaVurgu)
+        vodPlayerOverlayController?.setColorPalette(palette)
         multiViewController.setColorPalette(palette)
     }
 

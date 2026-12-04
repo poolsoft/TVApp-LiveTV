@@ -1487,6 +1487,84 @@
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/vod_next_episode_card"
+        android:layout_width="340dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="28dp"
+        android:background="@drawable/bg_status"
+        android:descendantFocusability="afterDescendants"
+        android:elevation="30dp"
+        android:focusable="false"
+        android:orientation="vertical"
+        android:padding="16dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/vod_next_episode_header"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/vod_next_episode_title"
+            android:textColor="@color/accent"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/vod_next_episode_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/vod_next_episode_countdown"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="end"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/vod_next_episode_play_btn"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_focusable"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:paddingHorizontal="14dp"
+                android:text="@string/vod_play_now"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="12.5sp" />
+
+            <Button
+                android:id="@+id/vod_next_episode_cancel_btn"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_focusable"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:paddingHorizontal="12dp"
+                android:text="@string/close"
+                android:textAllCaps="false"
+                android:textColor="@color/text_secondary"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/status_panel"
         android:layout_width="560dp"
         android:layout_height="wrap_content"

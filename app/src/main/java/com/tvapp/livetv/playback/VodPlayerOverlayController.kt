@@ -6,8 +6,12 @@ import android.view.KeyEvent
 import android.view.View
 import androidx.lifecycle.LifecycleCoroutineScope
 import com.tvapp.livetv.R
+import com.tvapp.livetv.data.local.VodCatalogItem
 import com.tvapp.livetv.databinding.ActivityMainBinding
 import com.tvapp.livetv.model.LiveChannel
+import com.tvapp.livetv.settings.AppColorPalette
+import com.tvapp.livetv.ui.AppPaletteAppearance
+import com.tvapp.livetv.vod.VodPlaybackHelpers
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -46,12 +50,25 @@ class VodPlayerOverlayController(
     private val hasEpisodes: (() -> Boolean)? = null,
     private val onStopPlayback: (() -> Unit)? = null,
     private val onRetryPlayback: (() -> Unit)? = null,
+    private val onResolveNextEpisode: (suspend (String) -> VodCatalogItem?)? = null,
+    private val onPlayNextEpisode: ((VodCatalogItem) -> Unit)? = null,
 ) {
     var selectedTarget = VodControlTarget.PLAY_PAUSE
         private set
 
     private var controlsJob: Job? = null
     private var tickerJob: Job? = null
+    private var nextEpisodeResolveJob: Job? = null
+    private var nextEpisodeCountdownJob: Job? = null
+    private var checkedNextEpisodeKey: String? = null
+    private var dismissedNextEpisodeKey: String? = null
+    private var activeNextEpisode: VodCatalogItem? = null
+    private var colorPalette: AppColorPalette = AppColorPalette.OCEAN_BLUE
+    private var sonSarmaZamaniMs = 0L
+    private var sonSarmaYonu = 0
+    private var ardisikSarmaSayisi = 0
+    private var sarmaGeriBildirimMetni: String? = null
+    private var sarmaGeriBildirimBitisMs = 0L
     var isShowingControls = false
         private set
 
@@ -59,10 +76,37 @@ class VodPlayerOverlayController(
     private var pendingEpisodeTitle: String? = null
     private var episodePanelAdapter: com.tvapp.livetv.vod.VodEpisodePanelAdapter? = null
 
+    fun setColorPalette(palette: AppColorPalette) {
+        colorPalette = palette
+        binding.vodNextEpisodeHeader.setTextColor(palette.anaVurgu)
+        if (isOverlayVisible()) renderSelection()
+    }
+
     fun setPendingTitle(title: String?, episodeTitle: String? = null) {
+        if (pendingTitle != title || pendingEpisodeTitle != episodeTitle) {
+            resetNextEpisodePrompt()
+        }
         pendingTitle = title
         pendingEpisodeTitle = episodeTitle
         updateControls()
+    }
+
+    fun resetNextEpisodePrompt() {
+        nextEpisodeResolveJob?.cancel()
+        nextEpisodeCountdownJob?.cancel()
+        checkedNextEpisodeKey = null
+        dismissedNextEpisodeKey = null
+        activeNextEpisode = null
+        binding.vodNextEpisodeCard.visibility = View.GONE
+    }
+
+    private fun hideNextEpisodeCard(dismissForCurrentKey: Boolean = false) {
+        nextEpisodeCountdownJob?.cancel()
+        if (dismissForCurrentKey) {
+            dismissedNextEpisodeKey = getCurrentChannel()?.sourceKey
+        }
+        activeNextEpisode = null
+        binding.vodNextEpisodeCard.visibility = View.GONE
     }
 
     fun getPendingTitle(): String? = pendingTitle
@@ -117,6 +161,14 @@ class VodPlayerOverlayController(
         binding.vodBtnList.setOnClickListener {
             selectedTarget = VodControlTarget.LIST
             activateSelectedTarget()
+        }
+        binding.vodNextEpisodePlayBtn.setOnClickListener {
+            val nextEp = activeNextEpisode ?: return@setOnClickListener
+            hideNextEpisodeCard(dismissForCurrentKey = true)
+            onPlayNextEpisode?.invoke(nextEp)
+        }
+        binding.vodNextEpisodeCancelBtn.setOnClickListener {
+            hideNextEpisodeCard(dismissForCurrentKey = true)
         }
     }
 
@@ -245,7 +297,23 @@ class VodPlayerOverlayController(
             binding.vodPlayerTitle.text = effectiveTitle ?: getString(R.string.iptv_library_vod)
             binding.vodPlayerSubtitle.text = channel?.let { getSourceName(it) } ?: getString(R.string.iptv_library_vod)
         }
-        binding.vodPlayerClock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+        val simdi = System.currentTimeMillis()
+        val saatFormati = SimpleDateFormat("HH:mm", Locale.getDefault())
+        val saatMetni = saatFormati.format(Date(simdi))
+        val bitisZamani = VodPlaybackHelpers.bitisZamaniHesapla(simdi, state.positionMillis, state.durationMillis)
+        val sarmaNotu = if (simdi <= sarmaGeriBildirimBitisMs) sarmaGeriBildirimMetni else null
+        binding.vodPlayerClock.text = buildString {
+            append(saatMetni)
+            if (bitisZamani != null) {
+                append(" · ")
+                append(binding.root.context.getString(R.string.vod_ends_at, saatFormati.format(Date(bitisZamani))))
+            }
+            if (!sarmaNotu.isNullOrBlank()) {
+                append(" · ")
+                append(sarmaNotu)
+            }
+        }
+        checkNextEpisodePrompt(channel, state.positionMillis, state.durationMillis)
 
         val duration = state.durationMillis.coerceAtLeast(1L)
         binding.vodProgressBar.isIndeterminate = state.durationMillis <= 0L
@@ -316,9 +384,12 @@ class VodPlayerOverlayController(
 
     fun renderSelection() {
         fun highlight(view: View, isSelected: Boolean) {
-            val bgRes = if (isSelected) R.drawable.bg_vod_button_selected else R.drawable.bg_vod_button
-            view.setBackgroundResource(bgRes)
-            if (isSelected) view.requestFocus()
+            if (isSelected) {
+                view.background = AppPaletteAppearance.vodKontrolSeciliArkaPlani(binding.root.context, colorPalette)
+                view.requestFocus()
+            } else {
+                view.setBackgroundResource(R.drawable.bg_vod_button)
+            }
         }
 
         highlight(binding.vodBtnBack, selectedTarget == VodControlTarget.BACK)
@@ -327,7 +398,10 @@ class VodPlayerOverlayController(
         highlight(binding.vodBtnFullscreen, selectedTarget == VodControlTarget.FULLSCREEN)
 
         if (selectedTarget == VodControlTarget.TIMELINE) {
-            binding.vodTimelineRow.setBackgroundResource(R.drawable.bg_vod_timeline_selected)
+            binding.vodTimelineRow.background = AppPaletteAppearance.vodKontrolSeciliArkaPlani(
+                binding.root.context,
+                colorPalette,
+            )
             binding.vodTimelineRow.requestFocus()
         } else {
             binding.vodTimelineRow.setBackgroundResource(R.drawable.bg_vod_timeline)
@@ -363,8 +437,8 @@ class VodPlayerOverlayController(
                     iptvPlayback.togglePlayPause()
                 }
             }
-            VodControlTarget.REWIND -> iptvPlayback.seekBy(-10_000L)
-            VodControlTarget.FORWARD -> iptvPlayback.seekBy(10_000L)
+            VodControlTarget.REWIND -> kademeliSar(-1)
+            VodControlTarget.FORWARD -> kademeliSar(1)
             VodControlTarget.VOLUME -> toggleVolumeMute()
             VodControlTarget.SPEED -> onShowSpeedChoices()
             VodControlTarget.AUDIO_SUB -> onShowAudioTracks()
@@ -376,7 +450,61 @@ class VodPlayerOverlayController(
         updateControls()
     }
 
+    private fun kademeliSar(yon: Int) {
+        val simdi = System.currentTimeMillis()
+        if (yon == sonSarmaYonu && (simdi - sonSarmaZamaniMs) <= VodPlaybackHelpers.ARDISIK_SARMA_PENCERE_MS) {
+            ardisikSarmaSayisi++
+        } else {
+            ardisikSarmaSayisi = 1
+        }
+        sonSarmaYonu = yon
+        sonSarmaZamaniMs = simdi
+        val delta = VodPlaybackHelpers.kademeliSarmaAdimiMillis(ardisikSarmaSayisi) * yon
+        iptvPlayback.seekBy(delta)
+        sarmaGeriBildirimMetni = VodPlaybackHelpers.sarmaEtiketi(delta)
+        sarmaGeriBildirimBitisMs = simdi + 1_500L
+    }
+
+    private fun checkNextEpisodePrompt(channel: LiveChannel?, pozisyonMs: Long, sureMs: Long) {
+        val resolver = onResolveNextEpisode ?: return
+        val key = channel?.sourceKey ?: return
+        if (dismissedNextEpisodeKey == key || checkedNextEpisodeKey == key) return
+        if (!VodPlaybackHelpers.sonrakiBolumTetiklenmeliMi(pozisyonMs, sureMs)) return
+        checkedNextEpisodeKey = key
+        nextEpisodeResolveJob?.cancel()
+        nextEpisodeResolveJob = scope.launch {
+            val nextEp = runCatching { resolver(key) }.getOrNull() ?: return@launch
+            if (getCurrentChannel()?.sourceKey != key || dismissedNextEpisodeKey == key) return@launch
+            activeNextEpisode = nextEp
+            binding.vodNextEpisodeHeader.setTextColor(colorPalette.anaVurgu)
+            binding.vodNextEpisodeName.text = nextEp.name
+            binding.vodNextEpisodeCard.visibility = View.VISIBLE
+            binding.vodNextEpisodePlayBtn.requestFocus()
+            nextEpisodeCountdownJob?.cancel()
+            nextEpisodeCountdownJob = scope.launch {
+                for (kalan in 15 downTo 1) {
+                    binding.vodNextEpisodeCountdown.text = binding.root.context.getString(
+                        R.string.vod_next_episode_countdown,
+                        kalan,
+                    )
+                    delay(1_000L)
+                }
+                if (activeNextEpisode?.sourceKey == nextEp.sourceKey) {
+                    hideNextEpisodeCard(dismissForCurrentKey = true)
+                    onPlayNextEpisode?.invoke(nextEp)
+                }
+            }
+        }
+    }
+
     fun handleDispatchKeyEvent(event: KeyEvent): Boolean {
+        if (binding.vodNextEpisodeCard.visibility == View.VISIBLE) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_BACK) {
+                hideNextEpisodeCard(dismissForCurrentKey = true)
+                return true
+            }
+            return false
+        }
         if (isEpisodePanelVisible()) {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 when (event.keyCode) {
@@ -443,13 +571,13 @@ class VodPlayerOverlayController(
                         return true
                     }
                     KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        iptvPlayback.seekBy(-10_000L)
+                        kademeliSar(-1)
                         selectedTarget = VodControlTarget.TIMELINE
                         showControls()
                         return true
                     }
                     KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        iptvPlayback.seekBy(10_000L)
+                        kademeliSar(1)
                         selectedTarget = VodControlTarget.TIMELINE
                         showControls()
                         return true
@@ -513,7 +641,7 @@ class VodPlayerOverlayController(
                             VodControlTarget.SPEED -> selectedTarget = VodControlTarget.AUDIO_SUB
                             VodControlTarget.AUDIO_SUB -> selectedTarget = VodControlTarget.BACK
                             VodControlTarget.TIMELINE -> {
-                                iptvPlayback.seekBy(-10_000L)
+                                kademeliSar(-1)
                                 updateControls()
                             }
                             VodControlTarget.LIST -> selectedTarget = VodControlTarget.VOLUME
@@ -538,7 +666,7 @@ class VodPlayerOverlayController(
                             VodControlTarget.AUDIO_SUB -> selectedTarget = VodControlTarget.SPEED
                             VodControlTarget.SPEED -> selectedTarget = VodControlTarget.FULLSCREEN
                             VodControlTarget.TIMELINE -> {
-                                iptvPlayback.seekBy(10_000L)
+                                kademeliSar(1)
                                 updateControls()
                             }
                             VodControlTarget.PLAY_PAUSE -> selectedTarget = VodControlTarget.REWIND

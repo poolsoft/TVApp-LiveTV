@@ -167,6 +167,12 @@ object AppPaletteAppearance {
     fun pipAktifCerceveArkaPlani(context: Context, palet: AppColorPalette): GradientDrawable =
         sekil(Color.TRANSPARENT, 8f, context, palet.anaVurgu, 2.5f)
 
+    fun vodPosterOdakArkaPlani(context: Context, palet: AppColorPalette): GradientDrawable =
+        sekil(palet.odakDolgu, 10f, context, palet.anaVurgu, 2f)
+
+    fun vodKontrolSeciliArkaPlani(context: Context, palet: AppColorPalette): GradientDrawable =
+        sekil(palet.seciliDolgu, 10f, context, palet.anaVurgu, 2f)
+
     fun panelKenarlikUygula(view: View, palet: AppColorPalette, theme: OsdTheme) {
         val bg = view.background?.mutate()
         if (bg is GradientDrawable) {

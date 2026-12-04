@@ -26,6 +26,7 @@ import com.tvapp.livetv.diagnostics.CrashReportStore
 import com.tvapp.livetv.playback.IptvResumeStore
 import com.tvapp.livetv.playback.PlaybackHistoryStore
 import com.tvapp.livetv.platform.AppShell
+import com.tvapp.livetv.settings.DisplayPreferencesStore
 import com.tvapp.livetv.vod.TmdbApiClient
 import com.tvapp.livetv.vod.VodCardMetrics
 import com.tvapp.livetv.vod.VodCategoryAdapter
@@ -123,6 +124,9 @@ class VodHomeActivity : TvRemoteActivity() {
 
     override fun onResume() {
         super.onResume()
+        val palet = DisplayPreferencesStore(this).load().colorPalette
+        gridAdapter.applyColorPalette(palet)
+        continueAdapter.applyColorPalette(palet)
         clockHandler.post(clockRunnable)
         loadContinueWatching(shouldFocus = true)
     }
@@ -141,7 +145,7 @@ class VodHomeActivity : TvRemoteActivity() {
         // Devam Et (İzlemeye Devam Et) Rayı
         continueAdapter = VodPosterAdapter(
             onItemClick = { displayItem -> onVodItemClicked(displayItem) },
-            onItemFocused = { /* Odak animasyonu adapter içinde */ },
+            onItemFocused = { _, _ -> /* Odak animasyonu adapter içinde */ },
             onItemLongClick = { displayItem ->
                 showContinueContextMenu(displayItem)
                 true
@@ -153,9 +157,8 @@ class VodHomeActivity : TvRemoteActivity() {
         // Grid Afiş Adaptörü (Sütun sayısı ölçüye göre: en çok 5)
         gridAdapter = VodPosterAdapter(
             onItemClick = { displayItem -> onVodItemClicked(displayItem) },
-            onItemFocused = { item ->
-                val pos = gridAdapter.currentList.indexOfFirst { it.catalogItem.sourceKey == item.catalogItem.sourceKey }
-                if (pos != -1) lastFocusedGridPosition = pos
+            onItemFocused = { _, pos ->
+                if (pos != RecyclerView.NO_POSITION) lastFocusedGridPosition = pos
             },
             onItemLongClick = { displayItem ->
                 showPosterContextMenu(displayItem)
@@ -529,6 +532,7 @@ class VodHomeActivity : TvRemoteActivity() {
         gridIsLoading = true
         renderGridStatus()
 
+        val sayfaIndeksi = gridCurrentPage
         gridJob = lifecycleScope.launch {
             try {
                 val currentFilter = VodFilter(
@@ -537,34 +541,37 @@ class VodHomeActivity : TvRemoteActivity() {
                     query = gridQuery,
                     order = gridOrder,
                 )
-                val pageData = withContext(Dispatchers.IO) {
-                    repository.page(sourceId, currentFilter, keys = emptyList(), page = gridCurrentPage)
-                }
-
-                if (pageData.isEmpty()) {
-                    gridHasMore = false
-                } else {
-                    val keys = pageData.map { it.sourceKey }
-                    val cachedTmdb = withContext(Dispatchers.IO) {
-                        database.vodTmdbDao().getBySourceKeys(keys).associateBy { it.sourceKey }
+                val (pageData, displayItems, totalCount) = withContext(Dispatchers.IO) {
+                    val data = repository.page(sourceId, currentFilter, keys = emptyList(), page = sayfaIndeksi)
+                    if (data.isEmpty()) {
+                        val countVal = if (sayfaIndeksi == 0) repository.count(sourceId, currentFilter, emptyList()) else null
+                        return@withContext Triple(data, emptyList<VodDisplayItem>(), countVal)
                     }
-                    val resumeStore = com.tvapp.livetv.playback.IptvResumeStore(this@VodHomeActivity)
-                    val displayItems = pageData.map { item ->
+                    val keys = data.map { it.sourceKey }
+                    val cachedTmdb = database.vodTmdbDao().getBySourceKeys(keys).associateBy { it.sourceKey }
+                    val mapped = data.map { item ->
                         val pos = resumeStore.position(item.sourceKey)
                         val dur = resumeStore.duration(item.sourceKey).takeIf { it > 0L } ?: item.durationMillis ?: 0L
                         val percent = if (dur > 0L && pos > 0L) ((pos * 100L) / dur).toInt().coerceIn(0, 100) else 0
                         VodDisplayItem(item, cachedTmdb[item.sourceKey], percent)
                     }
+                    val countVal = if (sayfaIndeksi == 0) repository.count(sourceId, currentFilter, emptyList()) else null
+                    Triple(data, mapped, countVal)
+                }
+
+                if (pageData.isEmpty()) {
+                    gridHasMore = false
+                } else {
                     gridItems.addAll(displayItems)
                     gridAdapter.submitList(gridItems.toList())
                     gridCurrentPage++
-                    enrichMissingTmdb(pageData, cachedTmdb)
+                    val cachedMap = displayItems.mapNotNull { d -> d.tmdb?.let { d.catalogItem.sourceKey to it } }.toMap()
+                    enrichMissingTmdb(pageData, cachedMap)
                 }
 
-                val count = withContext(Dispatchers.IO) {
-                    repository.count(sourceId, currentFilter, emptyList())
+                if (totalCount != null) {
+                    binding.vodGridItemCount.text = if (totalCount > 0) "($totalCount)" else ""
                 }
-                binding.vodGridItemCount.text = if (count > 0) "($count)" else ""
             } catch (e: Exception) {
                 if (e !is CancellationException) {
                     debugLog.recordDebug("VOD Grid page load error: ${e.message}")
@@ -608,6 +615,16 @@ class VodHomeActivity : TvRemoteActivity() {
         tmdbJob?.cancel()
         tmdbJob = lifecycleScope.launch(Dispatchers.IO) {
             val missing = items.filter { it.logoUrl.isNullOrBlank() && it.sourceKey !in cached }.distinctBy { it.name }
+            val batch = mutableMapOf<String, VodTmdbEntity>()
+            suspend fun paketiYayinla() {
+                if (batch.isEmpty()) return
+                val snapshot = batch.toMap()
+                batch.clear()
+                withContext(Dispatchers.Main) {
+                    gridAdapter.updateTmdbBatch(snapshot)
+                    continueAdapter.updateTmdbBatch(snapshot)
+                }
+            }
             for (item in missing.take(15)) {
                 try {
                     val cleaned = VodTitleCleaner.clean(item.name)
@@ -640,16 +657,14 @@ class VodHomeActivity : TvRemoteActivity() {
                             genres = tmdbResult.genres.joinToString(", "),
                         )
                         database.vodTmdbDao().upsert(entity)
-
-                        withContext(Dispatchers.Main) {
-                            gridAdapter.updateTmdbItem(item.sourceKey, entity)
-                            continueAdapter.updateTmdbItem(item.sourceKey, entity)
-                        }
+                        batch[item.sourceKey] = entity
+                        if (batch.size >= 4) paketiYayinla()
                     }
                 } catch (_: Exception) {
                     // Devam et
                 }
             }
+            paketiYayinla()
         }
     }
 
@@ -990,9 +1005,38 @@ class VodHomeActivity : TvRemoteActivity() {
                     showSearchDialog()
                     return true
                 }
+                KeyEvent.KEYCODE_CHANNEL_UP,
+                KeyEvent.KEYCODE_PAGE_UP -> {
+                    if (binding.vodRecyclerGrid.hasFocus()) {
+                        gridSayfaAtla(-1)
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_CHANNEL_DOWN,
+                KeyEvent.KEYCODE_PAGE_DOWN -> {
+                    if (binding.vodRecyclerGrid.hasFocus()) {
+                        gridSayfaAtla(1)
+                        return true
+                    }
+                }
             }
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun gridSayfaAtla(yon: Int) {
+        val toplam = gridAdapter.itemCount
+        if (toplam == 0) return
+        val adim = (gridLayoutManager.spanCount.coerceAtLeast(1)) * 3
+        val hedef = (lastFocusedGridPosition + yon * adim).coerceIn(0, toplam - 1)
+        lastFocusedGridPosition = hedef
+        if (yon > 0 && !gridIsLoading && gridHasMore && hedef >= toplam - 10) {
+            loadNextGridPage()
+        }
+        binding.vodRecyclerGrid.scrollToPosition(hedef)
+        binding.vodRecyclerGrid.post {
+            binding.vodRecyclerGrid.findViewHolderForAdapterPosition(hedef)?.itemView?.requestFocus()
+        }
     }
 }
 

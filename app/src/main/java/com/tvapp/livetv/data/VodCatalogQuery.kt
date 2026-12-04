@@ -36,6 +36,41 @@ object VodCatalogQuery {
         WHERE m.kind IN ('MOVIE','SERIES','EPISODE') AND s.enabled=1 AND COALESCE(u.hidden,0)=0
     """
 
+    private fun catalogSubquery(sourceId: Long, args: MutableList<Any>): String {
+        val cSourceFilter = if (sourceId > 0L) {
+            args += sourceId
+            " AND c.sourceId=?"
+        } else {
+            ""
+        }
+        val mSourceFilter = if (sourceId > 0L) {
+            args += sourceId
+            " AND m.sourceId=?"
+        } else {
+            ""
+        }
+        return """
+        SELECT c.sourceKey, c.sourceId, COALESCE(u.customName,c.displayName) AS name,
+          COALESCE(m.logoUrl,c.logoUrl) AS logoUrl, c.groupTitle AS category,
+          CASE WHEN INSTR(LOWER(c.streamUrl),'/series/') > 0 THEN 'EPISODE' ELSE 'MOVIE' END AS kind,
+          m.providerId, NULL AS parentKey, NULL AS seasonNumber, NULL AS episodeNumber,
+          m.description, m.durationMillis, c.originalIndex AS ordinal, COALESCE(u.favorite,0) AS favorite
+        FROM iptv_channels c
+        JOIN iptv_sources s ON s.id=c.sourceId
+        LEFT JOIN user_channels u ON u.sourceKey=c.sourceKey
+        LEFT JOIN vod_metadata m ON m.sourceKey=c.sourceKey
+        WHERE c.contentType='VOD' AND s.enabled=1 AND COALESCE(u.hidden,0)=0$cSourceFilter
+        UNION ALL
+        SELECT m.sourceKey,m.sourceId,COALESCE(u.customName,m.name),m.logoUrl,m.category,
+          m.kind,m.providerId,m.parentKey,m.seasonNumber,m.episodeNumber,m.description,m.durationMillis,
+          COALESCE(m.episodeNumber,0),COALESCE(u.favorite,0)
+        FROM vod_metadata m
+        JOIN iptv_sources s ON s.id=m.sourceId
+        LEFT JOIN user_channels u ON u.sourceKey=m.sourceKey
+        WHERE m.kind IN ('MOVIE','SERIES','EPISODE') AND s.enabled=1 AND COALESCE(u.hidden,0)=0$mSourceFilter
+    """
+    }
+
     fun item(key: String) = SimpleSQLiteQuery("SELECT * FROM ($CATALOG) WHERE sourceKey=? LIMIT 1", arrayOf(key))
 
     fun resumeItems(keys: List<String>): SimpleSQLiteQuery {
@@ -47,13 +82,8 @@ object VodCatalogQuery {
     fun build(sourceId: Long, filter: VodFilter, keys: List<String> = emptyList(),
         offset: Int = 0, limit: Int = 60, count: Boolean = false, categories: Boolean = false): SimpleSQLiteQuery {
         val args = mutableListOf<Any>()
-        val where = StringBuilder()
-        if (sourceId > 0L) {
-            where.append("sourceId=?")
-            args += sourceId
-        } else {
-            where.append("1=1")
-        }
+        val subquery = catalogSubquery(sourceId, args)
+        val where = StringBuilder("1=1")
         if (filter.parentKey != null) {
             where.append(" AND parentKey=?"); args += filter.parentKey
             filter.season?.let { where.append(" AND seasonNumber=?"); args += it }
@@ -80,7 +110,7 @@ object VodCatalogQuery {
             }
         }
         val select = when { count -> "COUNT(*)"; categories -> "DISTINCT category"; else -> "*" }
-        val sql = StringBuilder("SELECT $select FROM ($CATALOG) WHERE $where")
+        val sql = StringBuilder("SELECT $select FROM ($subquery) WHERE $where")
         if (categories) sql.append(" AND category IS NOT NULL AND TRIM(category)!='' ORDER BY category COLLATE NOCASE")
         else if (!count) {
             sql.append(" ORDER BY ")

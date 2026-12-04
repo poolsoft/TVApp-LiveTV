@@ -825,6 +825,11 @@
     <string name="vod_search_source">Search: All categories in this playlist</string>
     <string name="vod_search_category">Search: Current category</string>
     <string name="vod_next_episode">Next episode: %1$s</string>
+    <string name="vod_badge_series">SERIES</string>
+    <string name="vod_ends_at">Ends %1$s</string>
+    <string name="vod_next_episode_title">Next Episode</string>
+    <string name="vod_next_episode_countdown">Starting in %1$ds</string>
+    <string name="vod_play_now">Play Now</string>
     <string name="iptv_subtitle_appearance">IPTV subtitle appearance</string>
     <string name="iptv_subtitle_custom">Use custom appearance</string>
     <string name="iptv_subtitle_size">Text size</string>

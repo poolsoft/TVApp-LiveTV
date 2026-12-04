@@ -1,5 +1,6 @@
 package com.tvapp.livetv.vod
 
+import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -11,6 +12,8 @@ import com.tvapp.livetv.R
 import com.tvapp.livetv.data.local.VodCatalogItem
 import com.tvapp.livetv.data.local.VodTmdbEntity
 import com.tvapp.livetv.databinding.ItemVodPosterCardBinding
+import com.tvapp.livetv.settings.AppColorPalette
+import com.tvapp.livetv.ui.AppPaletteAppearance
 
 data class VodDisplayItem(
     val catalogItem: VodCatalogItem,
@@ -30,11 +33,18 @@ data class VodCardMetrics(
 
 class VodPosterAdapter(
     private val onItemClick: (VodDisplayItem) -> Unit,
-    private val onItemFocused: (VodDisplayItem) -> Unit,
+    private val onItemFocused: (VodDisplayItem, Int) -> Unit,
     private val onItemLongClick: ((VodDisplayItem) -> Boolean)? = null,
 ) : ListAdapter<VodDisplayItem, VodPosterAdapter.ViewHolder>(DiffCallback) {
 
     private var metrics = VodCardMetrics()
+    private var colorPalette = AppColorPalette.OCEAN_BLUE
+
+    fun applyColorPalette(palet: AppColorPalette) {
+        if (colorPalette == palet) return
+        colorPalette = palet
+        if (itemCount > 0) notifyItemRangeChanged(0, itemCount)
+    }
 
     /**
      * Ölçü değişimini uygular (ekran/dönüşüm değişikliği). Değer gerçekten
@@ -48,14 +58,25 @@ class VodPosterAdapter(
         if (itemCount > 0) notifyDataSetChanged()
     }
 
-    fun updateTmdbItem(sourceKey: String, tmdb: VodTmdbEntity) {
+    fun updateTmdbBatch(updates: Map<String, VodTmdbEntity>) {
+        if (updates.isEmpty()) return
         val items = currentList
-        val index = items.indexOfFirst { it.catalogItem.sourceKey == sourceKey }
-        if (index != -1) {
-            val updated = items.toMutableList()
-            updated[index] = updated[index].copy(tmdb = tmdb)
-            submitList(updated)
+        if (items.isEmpty()) return
+        var degisti = false
+        val updated = items.map { item ->
+            val tmdb = updates[item.catalogItem.sourceKey]
+            if (tmdb != null && item.tmdb != tmdb) {
+                degisti = true
+                item.copy(tmdb = tmdb)
+            } else {
+                item
+            }
         }
+        if (degisti) submitList(updated)
+    }
+
+    fun updateTmdbItem(sourceKey: String, tmdb: VodTmdbEntity) {
+        updateTmdbBatch(mapOf(sourceKey to tmdb))
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -104,16 +125,21 @@ class VodPosterAdapter(
             }
 
             binding.root.setOnFocusChangeListener { _, hasFocus ->
-                binding.root.setBackgroundResource(
-                    if (hasFocus) R.drawable.bg_vod_poster_focused else R.drawable.bg_vod_poster_card
-                )
+                if (hasFocus) {
+                    binding.root.background = AppPaletteAppearance.vodPosterOdakArkaPlani(
+                        binding.root.context,
+                        colorPalette,
+                    )
+                } else {
+                    binding.root.setBackgroundResource(R.drawable.bg_vod_poster_card)
+                }
                 binding.root.scaleX = if (hasFocus) 1.03f else 1.0f
                 binding.root.scaleY = if (hasFocus) 1.03f else 1.0f
 
                 if (hasFocus) {
                     val pos = bindingAdapterPosition
                     if (pos != RecyclerView.NO_POSITION) {
-                        onItemFocused(getItem(pos))
+                        onItemFocused(getItem(pos), pos)
                     }
                 }
             }
@@ -139,6 +165,8 @@ class VodPosterAdapter(
             val posterUrl = item.tmdb?.posterUrl ?: item.catalogItem.logoUrl
             if (!posterUrl.isNullOrBlank()) {
                 binding.vodCardPoster.load(posterUrl) {
+                    size(260, 380)
+                    allowHardware(true)
                     crossfade(true)
                     placeholder(R.drawable.bg_vod_default_poster)
                     error(R.drawable.bg_vod_default_poster)
@@ -147,7 +175,25 @@ class VodPosterAdapter(
                 binding.vodCardPoster.setImageResource(R.drawable.bg_vod_default_poster)
             }
 
+            binding.vodCardKindBadge.visibility =
+                if (item.catalogItem.kind == "SERIES") View.VISIBLE else View.GONE
+
+            when {
+                item.resumeProgressPercent >= 95 -> {
+                    binding.vodCardStatusBadge.text = "✓"
+                    binding.vodCardStatusBadge.setBackgroundColor(0xD926D97F.toInt())
+                    binding.vodCardStatusBadge.visibility = View.VISIBLE
+                }
+                item.catalogItem.favorite -> {
+                    binding.vodCardStatusBadge.text = "★"
+                    binding.vodCardStatusBadge.setBackgroundColor(0xD9F5A623.toInt())
+                    binding.vodCardStatusBadge.visibility = View.VISIBLE
+                }
+                else -> binding.vodCardStatusBadge.visibility = View.GONE
+            }
+
             if (item.resumeProgressPercent in 1..99) {
+                binding.vodCardResumeProgress.progressTintList = ColorStateList.valueOf(colorPalette.anaVurgu)
                 binding.vodCardResumeProgress.visibility = View.VISIBLE
                 binding.vodCardResumeProgress.progress = item.resumeProgressPercent
             } else {

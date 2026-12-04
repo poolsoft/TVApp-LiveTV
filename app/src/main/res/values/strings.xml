@@ -825,6 +825,11 @@
     <string name="vod_search_source">Arama: Bu listedeki tüm kategoriler</string>
     <string name="vod_search_category">Arama: Geçerli kategori</string>
     <string name="vod_next_episode">Sonraki bölüm: %1$s</string>
+    <string name="vod_badge_series">DİZİ</string>
+    <string name="vod_ends_at">Bitiş %1$s</string>
+    <string name="vod_next_episode_title">Sonraki Bölüm</string>
+    <string name="vod_next_episode_countdown">%1$d sn içinde başlayacak</string>
+    <string name="vod_play_now">Şimdi Oynat</string>
     <string name="iptv_subtitle_appearance">IPTV altyazı görünümü</string>
     <string name="iptv_subtitle_custom">Özel görünüm kullan</string>
     <string name="iptv_subtitle_size">Yazı boyutu</string>
