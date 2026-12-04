@@ -10,6 +10,7 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -31,6 +32,7 @@ import com.tvapp.livetv.vod.TmdbApiClient
 import com.tvapp.livetv.vod.VodCardMetrics
 import com.tvapp.livetv.vod.VodCategoryAdapter
 import com.tvapp.livetv.vod.VodCategoryItem
+import com.tvapp.livetv.vod.VodContinueHeaderAdapter
 import com.tvapp.livetv.vod.VodDisplayItem
 import com.tvapp.livetv.vod.VodLayoutRules
 import com.tvapp.livetv.vod.VodPosterAdapter
@@ -60,6 +62,7 @@ class VodHomeActivity : TvRemoteActivity() {
     private lateinit var database: TVAppDatabase
 
     private lateinit var continueAdapter: VodPosterAdapter
+    private lateinit var continueHeaderAdapter: VodContinueHeaderAdapter
     private lateinit var gridAdapter: VodPosterAdapter
     private lateinit var gridCategoryAdapter: VodCategoryAdapter
     private lateinit var gridLayoutManager: GridLayoutManager
@@ -151,8 +154,7 @@ class VodHomeActivity : TvRemoteActivity() {
                 true
             },
         )
-        binding.vodRecyclerContinue.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
-        binding.vodRecyclerContinue.adapter = continueAdapter
+        continueHeaderAdapter = VodContinueHeaderAdapter(continueAdapter)
 
         // Grid Afiş Adaptörü (Sütun sayısı ölçüye göre: en çok 5)
         gridAdapter = VodPosterAdapter(
@@ -165,9 +167,14 @@ class VodHomeActivity : TvRemoteActivity() {
                 true
             },
         )
-        gridLayoutManager = GridLayoutManager(this, VodLayoutRules.MAX_GRID_SPAN)
+        gridLayoutManager = GridLayoutManager(this, VodLayoutRules.MAX_GRID_SPAN).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int): Int =
+                    if (position < continueHeaderAdapter.itemCount) spanCount else 1
+            }
+        }
         binding.vodRecyclerGrid.layoutManager = gridLayoutManager
-        binding.vodRecyclerGrid.adapter = gridAdapter
+        binding.vodRecyclerGrid.adapter = ConcatAdapter(continueHeaderAdapter, gridAdapter)
 
         // Sonsuz kaydırma (Pagination)
         binding.vodRecyclerGrid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -233,13 +240,10 @@ class VodHomeActivity : TvRemoteActivity() {
         val geometry = VodLayoutRules.geometry(binding.vodBody.height.toDp())
         if (geometry != appliedGeometry) {
             appliedGeometry = geometry
-            val railHeight = geometry.railHeightDp.toPx()
-            val railParams = binding.vodRecyclerContinue.layoutParams
-            if (railParams.height != railHeight) {
-                railParams.height = railHeight
-                binding.vodRecyclerContinue.layoutParams = railParams
-            }
-            binding.vodContinueLabel.visibility = if (geometry.railLabelVisible) View.VISIBLE else View.GONE
+            continueHeaderAdapter.setGeometry(
+                railHeightPx = geometry.railHeightDp.toPx(),
+                labelVisible = geometry.railLabelVisible,
+            )
             continueAdapter.applyMetrics(
                 VodCardMetrics(geometry.railPosterHeightDp.toPx(), geometry.metaRowVisible)
             )
@@ -368,7 +372,7 @@ class VodHomeActivity : TvRemoteActivity() {
             try {
                 val resumeEntries = withContext(Dispatchers.IO) { resumeStore.entries() }
                 if (resumeEntries.isEmpty()) {
-                    binding.vodContinueContainer.visibility = View.GONE
+                    continueHeaderAdapter.setVisible(false)
                     if (shouldFocus) {
                         focusGridOrSavedPosition()
                     }
@@ -379,7 +383,7 @@ class VodHomeActivity : TvRemoteActivity() {
                     repository.resumeItems(keys)
                 }
                 if (items.isEmpty()) {
-                    binding.vodContinueContainer.visibility = View.GONE
+                    continueHeaderAdapter.setVisible(false)
                     if (shouldFocus) {
                         focusGridOrSavedPosition()
                     }
@@ -389,14 +393,13 @@ class VodHomeActivity : TvRemoteActivity() {
                 val cachedTmdb = withContext(Dispatchers.IO) {
                     database.vodTmdbDao().getBySourceKeys(allKeys).associateBy { it.sourceKey }
                 }
-                val resumeStore = com.tvapp.livetv.playback.IptvResumeStore(this@VodHomeActivity)
                 val displayItems = items.map { item ->
                     val pos = resumeStore.position(item.sourceKey)
                     val dur = resumeStore.duration(item.sourceKey).takeIf { it > 0L } ?: item.durationMillis ?: 0L
                     val percent = if (dur > 0L && pos > 0L) ((pos * 100L) / dur).toInt().coerceIn(0, 100) else 0
                     VodDisplayItem(item, cachedTmdb[item.sourceKey], percent)
                 }
-                binding.vodContinueContainer.visibility = View.VISIBLE
+                continueHeaderAdapter.setVisible(true)
                 continueAdapter.submitList(displayItems) {
                     if (isFinishing || isDestroyed) return@submitList
                     if (shouldFocus) {
@@ -406,12 +409,9 @@ class VodHomeActivity : TvRemoteActivity() {
                         } else -1
 
                         if (targetIndex != -1) {
-                            binding.vodRecyclerContinue.post {
-                                binding.vodRecyclerContinue.scrollToPosition(targetIndex)
-                                binding.vodRecyclerContinue.postDelayed({
-                                    val vh = binding.vodRecyclerContinue.findViewHolderForAdapterPosition(targetIndex)
-                                    vh?.itemView?.requestFocus() ?: binding.vodRecyclerContinue.requestFocus()
-                                }, 60L)
+                            binding.vodRecyclerGrid.scrollToPosition(0)
+                            binding.vodRecyclerGrid.post {
+                                continueHeaderAdapter.focusItem(targetIndex)
                             }
                         } else {
                             focusGridOrSavedPosition()
@@ -420,7 +420,7 @@ class VodHomeActivity : TvRemoteActivity() {
                 }
             } catch (e: Exception) {
                 if (e !is CancellationException) {
-                    binding.vodContinueContainer.visibility = View.GONE
+                    continueHeaderAdapter.setVisible(false)
                     if (shouldFocus) {
                         focusGridOrSavedPosition()
                     }
@@ -1033,9 +1033,10 @@ class VodHomeActivity : TvRemoteActivity() {
         if (yon > 0 && !gridIsLoading && gridHasMore && hedef >= toplam - 10) {
             loadNextGridPage()
         }
-        binding.vodRecyclerGrid.scrollToPosition(hedef)
+        val adapterPos = hedef + continueHeaderAdapter.itemCount
+        binding.vodRecyclerGrid.scrollToPosition(adapterPos)
         binding.vodRecyclerGrid.post {
-            binding.vodRecyclerGrid.findViewHolderForAdapterPosition(hedef)?.itemView?.requestFocus()
+            binding.vodRecyclerGrid.findViewHolderForAdapterPosition(adapterPos)?.itemView?.requestFocus()
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.tvapp.livetv.browser
 
 import android.graphics.Bitmap
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -15,8 +16,10 @@ import java.io.ByteArrayInputStream
 class SniffingWebViewClient(
     private val sniffer: StreamSniffer,
     private val enableAutoplayClicker: Boolean = true,
+    private val isAdBlockEnabled: () -> Boolean = { true },
     private val onNavigate: (String) -> Unit = {},
-    private val onLoaded: (String) -> Unit = {}
+    private val onLoaded: (String) -> Unit = {},
+    private val onPageError: (description: String, failingUrl: String?) -> Unit = { _, _ -> },
 ) : WebViewClient() {
 
     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -50,13 +53,24 @@ class SniffingWebViewClient(
         val req = request ?: return null
         val url = req.url?.toString() ?: return null
 
-        // Reklam sunucularini engelle
-        if (MediaUrlClassifier.isAdHost(url)) {
+        // Reklam sunucularini engelle (kullanıcı ayarı açıksa)
+        if (isAdBlockEnabled() && MediaUrlClassifier.isAdHost(url)) {
             return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
         }
 
         sniffer.onRequest(url, req.requestHeaders.orEmpty())
         return super.shouldInterceptRequest(view, request)
+    }
+
+    override fun onReceivedError(
+        view: WebView?,
+        request: WebResourceRequest?,
+        error: WebResourceError?,
+    ) {
+        super.onReceivedError(view, request, error)
+        if (request?.isForMainFrame == true) {
+            onPageError(error?.description?.toString().orEmpty(), request.url?.toString())
+        }
     }
 
     private fun injectAutoplayScript(view: WebView?) {

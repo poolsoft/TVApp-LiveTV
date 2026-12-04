@@ -1839,33 +1839,41 @@ class MainActivity : TvRemoteActivity() {
             ?.trim()
             ?.takeIf(String::isNotBlank)
 
-        val httpCode = error?.let { findHttpErrorCode(it) }
+        val diagnosis = com.tvapp.livetv.playback.IptvErrorClassifier.diagnose(error)
+        val httpCode = diagnosis.httpCode
 
-        val baseReason = when (error) {
-            is androidx.media3.common.PlaybackException -> {
-                when {
-                    httpCode == 403 || httpCode == 401 -> getString(R.string.iptv_error_http_forbidden, httpCode)
-                    httpCode == 404 -> getString(R.string.iptv_error_http_not_found)
-                    httpCode != null && httpCode >= 500 -> getString(R.string.iptv_error_http_server, httpCode)
-                    httpCode != null -> getString(R.string.iptv_error_http_generic, httpCode)
-                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ->
-                        getString(R.string.iptv_error_network)
-                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
-                        getString(R.string.iptv_error_timeout)
-                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
-                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED ||
-                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ->
-                        getString(R.string.iptv_error_decoder)
-                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
-                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
-                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ||
-                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ->
-                        getString(R.string.iptv_error_format)
-                    else -> getString(R.string.iptv_error_generic)
+        val baseReason = when (diagnosis.kind) {
+            com.tvapp.livetv.playback.IptvErrorKind.HTTP_FORBIDDEN ->
+                getString(R.string.iptv_error_http_forbidden, httpCode ?: 403)
+            com.tvapp.livetv.playback.IptvErrorKind.HTTP_NOT_FOUND ->
+                if (httpCode != null && httpCode != 404) {
+                    getString(R.string.iptv_error_http_gone, httpCode)
+                } else {
+                    getString(R.string.iptv_error_http_not_found)
                 }
+            com.tvapp.livetv.playback.IptvErrorKind.HTTP_SERVER ->
+                getString(R.string.iptv_error_http_server, httpCode ?: 500)
+            com.tvapp.livetv.playback.IptvErrorKind.HTTP_OTHER ->
+                getString(R.string.iptv_error_http_generic, httpCode ?: 0)
+            com.tvapp.livetv.playback.IptvErrorKind.INVALID_CONTENT_TYPE ->
+                getString(R.string.iptv_error_invalid_content_type)
+            com.tvapp.livetv.playback.IptvErrorKind.CLEARTEXT_BLOCKED ->
+                getString(R.string.iptv_error_cleartext)
+            com.tvapp.livetv.playback.IptvErrorKind.NETWORK_FAILED ->
+                getString(R.string.iptv_error_network)
+            com.tvapp.livetv.playback.IptvErrorKind.TIMEOUT ->
+                getString(R.string.iptv_error_timeout)
+            com.tvapp.livetv.playback.IptvErrorKind.DECODER_UNSUPPORTED ->
+                getString(R.string.iptv_error_decoder)
+            com.tvapp.livetv.playback.IptvErrorKind.FORMAT_UNSUPPORTED ->
+                getString(R.string.iptv_error_format)
+            com.tvapp.livetv.playback.IptvErrorKind.UNKNOWN -> {
+                val base = error?.localizedMessage?.takeIf {
+                    it.isNotBlank() && !it.equals("Source error", ignoreCase = true)
+                } ?: getString(R.string.iptv_error_generic)
+                val codeSuffix = diagnosis.technicalCode?.let { " ($it)" }.orEmpty()
+                "$base$codeSuffix"
             }
-            null -> getString(R.string.iptv_error_generic)
-            else -> error.localizedMessage ?: getString(R.string.iptv_error_generic)
         }
 
         val fullMessage = if (channelName != null) {

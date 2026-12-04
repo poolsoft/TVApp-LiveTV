@@ -684,6 +684,10 @@
     <string name="iptv_error_decoder">Ses veya video çözülemedi</string>
     <string name="iptv_error_format">Yayın formatı desteklenmiyor veya hatalı</string>
     <string name="iptv_error_generic">Yayın açılamadı</string>
+    <string name="iptv_error_invalid_content_type">Sunucu video yerine web sayfası döndürdü (link kaldırılmış veya süresi dolmuş olabilir)</string>
+    <string name="iptv_error_cleartext">Şifresiz HTTP yayın bağlantısı cihaz tarafından engellendi</string>
+    <string name="iptv_error_http_gone">Video sunucuda bulunamadı veya kaldırılmış (HTTP %1$d)</string>
+    <string name="browser_page_load_error">Sayfa yüklenemedi: %1$s</string>
     <string name="iptv_sniffer_stream_not_found">Web sayfasında oynatılabilir video akışı bulunamadı</string>
     <string name="iptv_buffer_target">Buffer hedefi: %1$d saniye</string>
     <string name="iptv_buffer_target_short">Hedef %1$d sn</string>

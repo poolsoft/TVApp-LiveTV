@@ -4,12 +4,14 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
@@ -26,6 +28,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.tvapp.livetv.MainActivity
 import com.tvapp.livetv.R
+import com.tvapp.livetv.settings.DisplayPreferencesStore
 
 /**
  * Android TV icin sanal imlec, D-pad gezinme, ayarlar ve video akis yakalama destekli web tarayicisi.
@@ -246,7 +249,6 @@ class TvBrowserActivity : Activity() {
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
             loadWithOverviewMode = true
             useWideViewPort = true
@@ -260,6 +262,9 @@ class TvBrowserActivity : Activity() {
         webView.webViewClient = SniffingWebViewClient(
             sniffer = sniffer,
             enableAutoplayClicker = !isVodFallback,
+            isAdBlockEnabled = {
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(KEY_BLOCK_ADS, true)
+            },
             onNavigate = { url ->
                 urlInput.setText(url)
                 updateFavoriteIcon()
@@ -269,7 +274,18 @@ class TvBrowserActivity : Activity() {
                 progressBar.visibility = View.GONE
                 updateFavoriteIcon()
                 resetAutoHideTimer()
-            }
+            },
+            onPageError = { desc, _ ->
+                runOnUiThread {
+                    progressBar.visibility = View.GONE
+                    val reason = desc.ifBlank { getString(R.string.iptv_error_network) }
+                    Toast.makeText(
+                        this,
+                        getString(R.string.browser_page_load_error, reason),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            },
         )
 
         webView.webChromeClient = object : WebChromeClient() {
@@ -1187,6 +1203,10 @@ class TvBrowserActivity : Activity() {
             disableWebFullscreen()
             return
         }
+        if (webView.canGoBack()) {
+            webView.goBack()
+            return
+        }
         super.onBackPressed()
     }
 
@@ -1212,8 +1232,23 @@ class TvBrowserActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        webView.onResume()
+        val palet = DisplayPreferencesStore(this).load().colorPalette
+        progressBar.progressTintList = ColorStateList.valueOf(palet.anaVurgu)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        uiHandler.removeCallbacks(autoHideRunnable)
+        webView.onPause()
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        uiHandler.removeCallbacksAndMessages(null)
+        (webView.parent as? ViewGroup)?.removeView(webView)
         webView.stopLoading()
         webView.destroy()
     }
