@@ -11,6 +11,14 @@
     android:orientation="horizontal"
     android:paddingHorizontal="10dp">
 
+    <View
+        android:id="@+id/channel_playing_indicator"
+        android:layout_width="3dp"
+        android:layout_height="28dp"
+        android:layout_marginEnd="6dp"
+        android:background="@drawable/key_blue_line"
+        android:visibility="invisible" />
+
     <ImageView
         android:id="@+id/channel_logo"
         android:layout_width="36dp"
@@ -21,8 +29,9 @@
 
     <TextView
         android:id="@+id/channel_number"
-        android:layout_width="38dp"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:minWidth="42dp"
         android:gravity="end"
         android:paddingEnd="8dp"
         android:textColor="@color/text_primary"

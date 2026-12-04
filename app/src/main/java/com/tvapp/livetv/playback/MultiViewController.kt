@@ -74,6 +74,8 @@ class MultiViewController(
         private set
     var iptvOverlayChannel: LiveChannel? = null
         private set
+    var iptvOverlayAudioActive = false
+        private set
 
     var iptvGridActive = false
         private set
@@ -206,6 +208,7 @@ class MultiViewController(
         }
         iptvOverlayActive = true
         iptvOverlayChannel = channel
+        iptvOverlayAudioActive = false
         multiViewDraftInitialized = true
         multiViewDraft.clear()
         listOf(background, channel).forEach { multiViewDraft[it.sourceKey] = it }
@@ -221,12 +224,87 @@ class MultiViewController(
                 setMargins(20.dp, 20.dp, 20.dp, 20.dp)
             }
         binding.secondaryIptvPlayerView.elevation = 16.dp.toFloat()
+        binding.secondaryIptvPlayerView.setBackgroundResource(R.drawable.bg_pip_border_idle)
         binding.secondaryIptvPlayerView.visibility = View.VISIBLE
         binding.secondaryIptvPlayerView.setOnClickListener { switchOverlayToMultiView() }
         secondaryIptvPlayback.setMuted(true)
         secondaryIptvPlayback.play(channel)
+        updatePipAudioBadge()
         hideChannelPanel()
         debugLog.recordDebug("IPTV_OVERLAY_START | channel=${channel.sourceKey}")
+    }
+
+    fun setOverlayAudioActive(pipActive: Boolean, showFeedback: Boolean = true) {
+        if (!iptvOverlayActive) return
+        iptvOverlayAudioActive = pipActive
+        if (pipActive) {
+            playback.setMuted(true)
+            iptvPlayback.setMuted(true)
+            secondaryIptvPlayback.setMuted(false)
+            binding.secondaryIptvPlayerView.setBackgroundResource(R.drawable.bg_pip_border_active)
+        } else {
+            secondaryIptvPlayback.setMuted(true)
+            playback.setMuted(false)
+            iptvPlayback.setMuted(false)
+            binding.secondaryIptvPlayerView.setBackgroundResource(R.drawable.bg_pip_border_idle)
+        }
+        updatePipAudioBadge()
+        if (showFeedback) {
+            val message = if (pipActive) {
+                activity.getString(
+                    R.string.pip_audio_pip,
+                    iptvOverlayChannel?.displayName.orEmpty(),
+                )
+            } else {
+                activity.getString(R.string.pip_audio_main)
+            }
+            Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun toggleOverlayAudio() {
+        setOverlayAudioActive(!iptvOverlayAudioActive, showFeedback = true)
+    }
+
+    fun reapplyOverlayAudioOnMainSwitch() {
+        if (!iptvOverlayActive) return
+        if (iptvOverlayAudioActive) {
+            playback.setMuted(true)
+            iptvPlayback.setMuted(true)
+            secondaryIptvPlayback.setMuted(false)
+        } else {
+            secondaryIptvPlayback.setMuted(true)
+        }
+    }
+
+    fun swapOverlayWithMain() {
+        if (!iptvOverlayActive) return
+        val pipChannel = iptvOverlayChannel ?: return
+        val mainChannel = getCurrentChannel()
+        val wasPipAudio = iptvOverlayAudioActive
+        stopIptvOverlay()
+        playSelectedChannel(pipChannel, false)
+        if (mainChannel != null &&
+            mainChannel.source == LiveChannel.Source.IPTV &&
+            mainChannel.sourceKey != pipChannel.sourceKey
+        ) {
+            startIptvOverlay(mainChannel, connectionsChecked = true)
+            if (wasPipAudio) {
+                setOverlayAudioActive(false, showFeedback = false)
+            }
+        }
+    }
+
+    private fun updatePipAudioBadge() {
+        val badge = binding.pipAudioBadge
+        val channel = iptvOverlayChannel
+        if (!iptvOverlayActive || channel == null) {
+            badge.visibility = View.GONE
+            return
+        }
+        val textRes = if (iptvOverlayAudioActive) R.string.pip_badge_audio_on else R.string.pip_badge_audio_off
+        badge.text = activity.getString(textRes, channel.displayName)
+        badge.visibility = View.VISIBLE
     }
 
     /** Aktif PiP (overlay) ve arka plan kanalini dogrudan 2 hucreli MultiView'e gecirir. */
@@ -242,9 +320,14 @@ class MultiViewController(
         if (!iptvOverlayActive) return
         iptvOverlayActive = false
         iptvOverlayChannel = null
+        iptvOverlayAudioActive = false
         binding.secondaryIptvPlayerView.setOnClickListener(null)
+        binding.secondaryIptvPlayerView.background = null
+        binding.pipAudioBadge.visibility = View.GONE
         osdCoordinator.setPlaybackMode(PlaybackSurfaceMode.SINGLE)
         secondaryIptvPlayback.stop()
+        playback.setMuted(false)
+        iptvPlayback.setMuted(false)
         binding.secondaryIptvPlayerView.visibility = View.GONE
         debugLog.recordDebug("IPTV_OVERLAY_STOP")
     }

@@ -330,7 +330,9 @@ class ChannelAdapter(
         }
 
         fun bindSelection(channel: LiveChannel) {
-            binding.root.isSelected = channel.id == selectedId
+            val isSelected = channel.id == selectedId
+            binding.root.isSelected = isSelected
+            binding.channelPlayingIndicator.visibility = if (isSelected) View.VISIBLE else View.INVISIBLE
         }
 
         fun bindHealth(channel: LiveChannel) {

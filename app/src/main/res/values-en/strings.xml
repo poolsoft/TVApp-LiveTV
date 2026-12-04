@@ -1031,4 +1031,10 @@
     <string name="web_delete_broken">🗑️ Delete Broken</string>
     <string name="web_batch_delete_catalog">🗑️ Delete from Catalog</string>
     <string name="web_order_saved">Order saved</string>
+    <string name="pip_audio_pip">🔊 Audio: PiP (%1$s)</string>
+    <string name="pip_audio_main">🔊 Audio: Main Screen</string>
+    <string name="pip_badge_audio_on">🔊 PiP · %1$s</string>
+    <string name="pip_badge_audio_off">🔇 PiP · %1$s</string>
+    <string name="hide_broken_channels">Hide broken IPTV channels</string>
+    <string name="broken_channels_hidden_count">%1$d broken channels hidden</string>
 </resources>

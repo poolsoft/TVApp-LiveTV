@@ -1031,4 +1031,10 @@
     <string name="web_delete_broken">🗑️ Çalışmayanları Sil</string>
     <string name="web_batch_delete_catalog">🗑️ Katalogdan Sil</string>
     <string name="web_order_saved">Sıralama kaydedildi</string>
+    <string name="pip_audio_pip">🔊 Ses: PiP (%1$s)</string>
+    <string name="pip_audio_main">🔊 Ses: Ana Ekran</string>
+    <string name="pip_badge_audio_on">🔊 PiP · %1$s</string>
+    <string name="pip_badge_audio_off">🔇 PiP · %1$s</string>
+    <string name="hide_broken_channels">Çalışmayan IPTV kanallarını gizle</string>
+    <string name="broken_channels_hidden_count">%1$d çalışmayan kanal gizlendi</string>
 </resources>

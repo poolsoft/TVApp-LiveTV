@@ -24,10 +24,29 @@
         android:id="@+id/secondary_iptv_player_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:padding="2dp"
         android:visibility="gone"
         app:show_buffering="when_playing"
         app:surface_type="texture_view"
         app:use_controller="false" />
+
+    <TextView
+        android:id="@+id/pip_audio_badge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end|bottom"
+        android:layout_margin="28dp"
+        android:background="@drawable/bg_tech_badge"
+        android:elevation="18dp"
+        android:maxWidth="220dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="3dp"
+        android:textColor="@color/text_primary"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 
     <!-- Black-screen-while-tuning (Ayarlar > Oynatma): sits above both player
          surfaces but below every OSD element so the infobar stays readable.
@@ -370,7 +389,7 @@
                     android:layout_marginEnd="10dp"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp"
-                    android:visibility="gone" />
+                    android:visibility="visible" />
 
                 <ImageButton
                     android:id="@+id/channel_search_button"
@@ -503,7 +522,11 @@
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
                 android:overScrollMode="never"
-                android:paddingHorizontal="8dp" />
+                android:paddingHorizontal="8dp"
+                android:scrollbars="vertical"
+                android:fadeScrollbars="true"
+                android:scrollbarSize="3dp"
+                android:scrollbarThumbVertical="@drawable/bg_scrollbar_thumb" />
 
             <!-- Bos durum (UI-003): filtre/arama 0 sonuc verdiginde panel bomboş
                  kalmaz; neden ve tek eylemli temizleme burada gosterilir.

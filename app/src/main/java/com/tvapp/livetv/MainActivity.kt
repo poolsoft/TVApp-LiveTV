@@ -909,7 +909,10 @@ class MainActivity : TvRemoteActivity() {
         adapter = ChannelAdapter(
             ::confirmListChannel,
             ::showChannelManagement,
-            ::scheduleFocusedTune,
+            { channel ->
+                updateChannelFocusCounter(channel)
+                scheduleFocusedTune(channel)
+            },
             { channel -> parentalControlStore.isLocked(channel.sourceKey) },
         )
         binding.channelList.layoutManager = LinearLayoutManager(this)
@@ -1462,7 +1465,9 @@ class MainActivity : TvRemoteActivity() {
         binding.blackoutView.visibility = View.GONE
         binding.blackoutAnimation.cancelAnimation()
         binding.blackoutStatusText.visibility = View.GONE
-        playback.setMuted(false)
+        if (!(iptvOverlayActive && multiViewController.iptvOverlayAudioActive)) {
+            playback.setMuted(false)
+        }
         debugLog.recordDebug("BLACKOUT_END | reason=$reason")
     }
 
@@ -1480,7 +1485,9 @@ class MainActivity : TvRemoteActivity() {
                 playSelectedChannel(channel, recordHistory)
             }
         ) return
-        if (iptvOverlayActive) stopIptvOverlay()
+        if (iptvOverlayActive && (channel.isVodContent() || vodMode || channel.sourceKey == iptvOverlayChannel?.sourceKey)) {
+            stopIptvOverlay()
+        }
         if (iptvGridActive) stopIptvGrid(resumePrevious = false)
         // Repeat OK presses on the channel that is already connecting must not
         // restart playback and reset the retry/alternative-stream cycle.
@@ -1626,6 +1633,7 @@ class MainActivity : TvRemoteActivity() {
                     }
                 }
             }
+            multiViewController.reapplyOverlayAudioOnMainSwitch()
         }
             .onFailure {
                 debugLog.recordDebug("PLAYBACK_FAILURE | ${it.javaClass.name}: ${it.message}")
@@ -4758,6 +4766,22 @@ class MainActivity : TvRemoteActivity() {
         }
         action(getString(R.string.change_channel_number)) { showChannelNumberEditor(channel) }
         action(getString(R.string.change_channel_name)) { showChannelNameEditor(channel) }
+        val brokenVisibleKeys = com.tvapp.livetv.web.IptvChannelHealthStore.allBrokenKeys()
+        val brokenInList = panelChannels()
+            .filter { it.source == LiveChannel.Source.IPTV && it.sourceKey in brokenVisibleKeys }
+            .map { it.sourceKey }
+        if (brokenInList.isNotEmpty()) {
+            action(getString(R.string.hide_broken_channels)) {
+                updateChannel {
+                    brokenInList.forEach { repository.setHidden(it, true) }
+                }
+                Toast.makeText(
+                    this@MainActivity,
+                    getString(R.string.broken_channels_hidden_count, brokenInList.size),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
         action(
             getString(
                 if (parentalControlStore.isLocked(channel.sourceKey)) {
@@ -5547,6 +5571,16 @@ class MainActivity : TvRemoteActivity() {
         binding.channelList.post(::loadVisiblePrograms)
         if (requestFocus) focusCurrentListChannel()
         renderChannelListEmptyState()
+    }
+
+    private fun updateChannelFocusCounter(focused: LiveChannel) {
+        val list = panelChannels()
+        val total = list.size
+        if (total <= 0) return
+        val index = list.indexOfFirst { it.sourceKey == focused.sourceKey }
+        if (index >= 0) {
+            binding.channelCount.text = "${index + 1} / $total"
+        }
     }
 
     private fun updateChannelCount(count: Int) {
@@ -6508,6 +6542,13 @@ class MainActivity : TvRemoteActivity() {
             hidePlaybackError()
             statusRetryAction?.invoke()
         }
+        override fun isIptvOverlayActive(): Boolean = iptvOverlayActive
+        override fun setIptvOverlayAudio(pipActive: Boolean) =
+            multiViewController.setOverlayAudioActive(pipActive)
+        override fun toggleIptvOverlayAudio() =
+            multiViewController.toggleOverlayAudio()
+        override fun swapIptvOverlayWithMain() =
+            multiViewController.swapOverlayWithMain()
         override val channelPanelContentIsIptvLibrary: Boolean
             get() = channelPanelContent == ChannelPanelContent.IPTV_LIBRARY
     }

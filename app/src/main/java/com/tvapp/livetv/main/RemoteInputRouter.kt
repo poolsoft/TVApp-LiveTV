@@ -289,6 +289,24 @@ class RemoteInputRouter(
         }
 
         if (
+            event.keyCode == KeyEvent.KEYCODE_PROG_YELLOW &&
+            !env.isChannelPanelVisible() &&
+            hasNoBlockingPlaybackOsd &&
+            env.isIptvOverlayActive()
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                yellowKeyGate.onDown(
+                    event.keyCode,
+                    onLongPress = { env.swapIptvOverlayWithMain() },
+                    onShortPress = { env.toggleIptvOverlayAudio() },
+                )
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                yellowKeyGate.onUp()
+            }
+            return true
+        }
+
+        if (
             event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT &&
             env.isChannelAlphabetNavigationEnabled() &&
             env.isChannelPanelVisible() &&
@@ -377,6 +395,8 @@ class RemoteInputRouter(
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
                     if (env.isChannelPanelVisible() && env.isChannelListFocused()) {
                         env.pageChannelList(-1)
+                    } else if (!env.isChannelPanelVisible() && hasNoBlockingPlaybackOsd && env.isIptvOverlayActive()) {
+                        env.setIptvOverlayAudio(false)
                     } else {
                         return fallbackSuper(event)
                     }
@@ -384,6 +404,8 @@ class RemoteInputRouter(
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     if (env.isChannelPanelVisible() && env.isChannelListFocused()) {
                         env.pageChannelList(1)
+                    } else if (!env.isChannelPanelVisible() && hasNoBlockingPlaybackOsd && env.isIptvOverlayActive()) {
+                        env.setIptvOverlayAudio(true)
                     } else {
                         return fallbackSuper(event)
                     }
@@ -519,5 +541,9 @@ interface RemoteInputEnv {
     fun openVodLibrary()
     fun isPlaybackErrorVisible(): Boolean
     fun retryPlaybackFromError()
+    fun isIptvOverlayActive(): Boolean = false
+    fun setIptvOverlayAudio(pipActive: Boolean) {}
+    fun toggleIptvOverlayAudio() {}
+    fun swapIptvOverlayWithMain() {}
     val channelPanelContentIsIptvLibrary: Boolean
 }
