@@ -109,6 +109,7 @@ import com.tvapp.livetv.image.ChannelLogoLoader
 import com.tvapp.livetv.settings.ChannelPanelSide
 import com.tvapp.livetv.settings.ChannelListFilterStore
 import com.tvapp.livetv.settings.ChannelTrackPreferenceStore
+import com.tvapp.livetv.settings.NormalListFilterOptions
 import com.tvapp.livetv.settings.resolveTrackPreferences
 import com.tvapp.livetv.settings.ChannelSourceFilter
 import com.tvapp.livetv.settings.DisplayPreferences
@@ -330,6 +331,7 @@ class MainActivity : TvRemoteActivity() {
     private val unlockedChannels = mutableSetOf<String>()
     private var favoriteFilter = false
     private var sourceFilter = ChannelSourceFilter.ALL
+    private var normalListFilterOptions = NormalListFilterOptions()
     private var channelPanelExpanded = false
     private lateinit var channelZapper: ChannelZapper
     private lateinit var trackSelectionHelper: TrackSelectionHelper
@@ -693,6 +695,7 @@ class MainActivity : TvRemoteActivity() {
         displayPreferencesStore = DisplayPreferencesStore(this)
         channelTrackPreferenceStore = ChannelTrackPreferenceStore(this)
         channelListFilterStore = ChannelListFilterStore(this)
+        normalListFilterOptions = channelListFilterStore.load().options
         sleepTimerStore = SleepTimerStore(this)
         parentalControlStore = ParentalControlStore(this)
         iptvResumeStore = IptvResumeStore(this)
@@ -4044,8 +4047,9 @@ class MainActivity : TvRemoteActivity() {
                     setPadding(0, 12.dp, 0, 4.dp)
                 })
                 return Spinner(dialogThemeContext).apply {
-                    setBackgroundResource(R.drawable.bg_settings_card)
+                    setBackgroundResource(R.drawable.bg_spinner_focusable)
                     setPopupBackgroundResource(R.color.dialog_bg_surface)
+                    isFocusable = true
                     minimumHeight = 44.dp
                     setPadding(12.dp, 6.dp, 12.dp, 6.dp)
                 }.also(container::addView)
@@ -4231,7 +4235,7 @@ class MainActivity : TvRemoteActivity() {
         override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
             val view = super.getDropDownView(position, convertView, parent) as TextView
             view.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
-            view.setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.dialog_bg_surface))
+            view.setBackgroundResource(R.drawable.bg_settings_row)
             view.textSize = 14.5f
             view.setPadding(16.dp, 12.dp, 16.dp, 12.dp)
             return view
@@ -5444,7 +5448,24 @@ class MainActivity : TvRemoteActivity() {
             currentQuery = channelSearchQuery,
             onApply = { applyChannelSearch(it) },
             onClear = { applyChannelSearch("") },
+            onOpenFilters = if (channelPanelContent != ChannelPanelContent.IPTV_LIBRARY) {
+                ::showNormalListFilterDialog
+            } else null,
         )
+    }
+
+    private fun showNormalListFilterDialog() {
+        focusedTuneJob?.cancel()
+        MainDialogs.showNormalListFilterDialog(
+            context = this,
+            currentOptions = normalListFilterOptions,
+        ) { updated ->
+            normalListFilterOptions = updated
+            channelListFilterStore.saveOptions(updated)
+            applyChannelFilter(requestFocus = true)
+            if (binding.channelPanel.visibility != View.VISIBLE) showChannelPanel(false)
+            scheduleChannelPanelClose()
+        }
     }
 
     private fun applyChannelSearch(value: String) {
@@ -5529,6 +5550,9 @@ class MainActivity : TvRemoteActivity() {
             normalizedQuery = normalizedChannelSearchQuery,
             alphabetLetter = alphabetLetter,
             includeAlphabet = includeAlphabet,
+            options = normalListFilterOptions,
+            brokenKeys = com.tvapp.livetv.web.IptvChannelHealthStore.allBrokenKeys(),
+            lockedKeys = parentalControlStore.snapshot().lockedSourceKeys,
         )
 
     private fun applyChannelFilter(
@@ -5557,7 +5581,12 @@ class MainActivity : TvRemoteActivity() {
         binding.iptvFilter.isSelected = sourceFilter == ChannelSourceFilter.IPTV
         binding.favoriteFilter.isSelected = showFavorites
         binding.sourceFilterRow.visibility = View.GONE
-        binding.channelListTitle.text = listOfNotNull(getString(R.string.channel_list), alphabetLetter).joinToString(" · ")
+        val filterBadge = if (normalListFilterOptions.hasAnyActive) getString(R.string.filter_active_badge) else null
+        binding.channelListTitle.text = listOfNotNull(
+            getString(R.string.channel_list),
+            filterBadge,
+            alphabetLetter,
+        ).joinToString(" · ")
         updateChannelListModeIcon()
         updateChannelActionLabels()
         normalPanelChannels = buildNormalPanelChannels()
@@ -5605,7 +5634,7 @@ class MainActivity : TvRemoteActivity() {
             libraryMode = channelPanelContent == ChannelPanelContent.IPTV_LIBRARY,
             searchActive = channelSearchQuery.isNotEmpty(),
             filterActive = favoriteFilter || sourceFilter != ChannelSourceFilter.ALL ||
-                alphabetLetter != null,
+                normalListFilterOptions.hasAnyActive || alphabetLetter != null,
         )
         val panelVisible = state != ChannelListEmptyState.Hidden &&
             binding.channelPanel.visibility == View.VISIBLE
@@ -5665,6 +5694,8 @@ class MainActivity : TvRemoteActivity() {
         iptvAlphabetInitials = null
         channelSearchQuery = ""
         normalizedChannelSearchQuery = ""
+        normalListFilterOptions = NormalListFilterOptions()
+        channelListFilterStore.saveOptions(normalListFilterOptions)
         binding.channelSearchButton.isSelected = false
         applyChannelFilter(showFavorites = false, source = ChannelSourceFilter.ALL)
     }
@@ -6232,10 +6263,22 @@ class MainActivity : TvRemoteActivity() {
                     ::openSavedIptvLibrary,
                 ),
             )
+            val filterLabel = if (normalListFilterOptions.hasAnyActive) {
+                getString(R.string.channel_list_filters_menu_active, normalListFilterOptions.activeCount)
+            } else {
+                getString(R.string.channel_list_filters_menu)
+            }
+            add(
+                ChannelListModeOption(
+                    filterLabel,
+                    false,
+                    ::showNormalListFilterDialog,
+                ),
+            )
         }
         val labels = options.map(ChannelListModeOption::label).toTypedArray()
         val checked = options.indexOfFirst(ChannelListModeOption::selected).coerceAtLeast(0)
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, R.style.Theme_TVApp_Dialog)
             .setTitle(R.string.choose_channel_source)
             .setSingleChoiceItems(labels, checked) { dialog, which ->
                 focusedTuneJob?.cancel()

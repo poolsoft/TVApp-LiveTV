@@ -1037,4 +1037,14 @@
     <string name="pip_badge_audio_off">🔇 PiP · %1$s</string>
     <string name="hide_broken_channels">Çalışmayan IPTV kanallarını gizle</string>
     <string name="broken_channels_hidden_count">%1$d çalışmayan kanal gizlendi</string>
+    <string name="channel_list_filters_title">Kanal listesi filtreleri</string>
+    <string name="channel_list_filters_menu">⚙ Liste filtreleri</string>
+    <string name="channel_list_filters_menu_active">⚙ Liste filtreleri (%1$d)</string>
+    <string name="filter_hide_radio">Radyo kanallarını gizle</string>
+    <string name="filter_only_free">Sadece şifresiz (Free) kanallar</string>
+    <string name="filter_only_encrypted">Sadece şifreli kanallar</string>
+    <string name="filter_hide_broken_iptv">Çalışmayan IPTV kanallarını gizle</string>
+    <string name="filter_hide_locked">Ebeveyn kilitli kanalları gizle</string>
+    <string name="filter_open_button">Filtreler…</string>
+    <string name="filter_active_badge">Filtreli</string>
 </resources>

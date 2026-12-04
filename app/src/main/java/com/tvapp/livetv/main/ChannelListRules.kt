@@ -2,6 +2,7 @@ package com.tvapp.livetv.main
 
 import com.tvapp.livetv.model.LiveChannel
 import com.tvapp.livetv.settings.ChannelSourceFilter
+import com.tvapp.livetv.settings.NormalListFilterOptions
 import com.tvapp.livetv.ui.AlphabetJump
 import com.tvapp.livetv.ui.AlphabetTarget
 import com.tvapp.livetv.ui.isRadioChannel
@@ -57,10 +58,24 @@ object ChannelListRules {
         normalizedQuery: String,
         alphabetLetter: String?,
         includeAlphabet: Boolean = true,
+        options: NormalListFilterOptions = NormalListFilterOptions(),
+        brokenKeys: Set<String> = emptySet(),
+        lockedKeys: Set<String> = emptySet(),
     ): List<LiveChannel> = channels.asSequence()
         .filterNot { it.isVodContent() }
         .filter { matchesSource(it, sourceFilter) }
         .filter { channel -> !favoriteFilter || channel.favorite }
+        .filter { channel ->
+            !(options.hideRadio && sourceFilter != ChannelSourceFilter.RADIO && channel.isRadioChannel())
+        }
+        .filter { channel -> !options.onlyFree || !channel.encrypted }
+        .filter { channel -> !options.onlyEncrypted || channel.encrypted }
+        .filter { channel ->
+            !(options.hideBrokenIptv &&
+                channel.source == LiveChannel.Source.IPTV &&
+                channel.sourceKey in brokenKeys)
+        }
+        .filter { channel -> !options.hideLocked || (!channel.locked && channel.sourceKey !in lockedKeys) }
         .filter { channel -> matchesSearch(channel, normalizedQuery) }
         .filter { channel ->
             !includeAlphabet || alphabetLetter == null ||

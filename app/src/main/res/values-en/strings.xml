@@ -1037,4 +1037,14 @@
     <string name="pip_badge_audio_off">🔇 PiP · %1$s</string>
     <string name="hide_broken_channels">Hide broken IPTV channels</string>
     <string name="broken_channels_hidden_count">%1$d broken channels hidden</string>
+    <string name="channel_list_filters_title">Channel list filters</string>
+    <string name="channel_list_filters_menu">⚙ List filters</string>
+    <string name="channel_list_filters_menu_active">⚙ List filters (%1$d)</string>
+    <string name="filter_hide_radio">Hide radio channels</string>
+    <string name="filter_only_free">Free-to-air (unencrypted) only</string>
+    <string name="filter_only_encrypted">Encrypted channels only</string>
+    <string name="filter_hide_broken_iptv">Hide broken IPTV channels</string>
+    <string name="filter_hide_locked">Hide locked channels</string>
+    <string name="filter_open_button">Filters…</string>
+    <string name="filter_active_badge">Filtered</string>
 </resources>

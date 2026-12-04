@@ -6,10 +6,13 @@ import android.content.DialogInterface
 import android.text.InputType
 import android.view.ContextThemeWrapper
 import android.view.View
+import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import com.tvapp.livetv.R
+import com.tvapp.livetv.settings.NormalListFilterOptions
 
 /**
  * Faz 5: MainActivity bunyesindeki AlertDialog olusturma ve baglama yardimcilari.
@@ -120,18 +123,35 @@ object MainDialogs {
         currentQuery: String,
         onApply: (String) -> Unit,
         onClear: () -> Unit,
+        onOpenFilters: (() -> Unit)? = null,
     ) {
-        val input = EditText(ContextThemeWrapper(context, R.style.Theme_TVApp_Dialog)).apply {
+        val themed = ContextThemeWrapper(context, R.style.Theme_TVApp_Dialog)
+        val density = context.resources.displayMetrics.density
+        val pad = (16 * density).toInt()
+        val input = EditText(themed).apply {
             inputType = InputType.TYPE_CLASS_TEXT
             hint = context.getString(R.string.channel_search_hint)
             setText(currentQuery)
             selectAll()
         }
+        val contentView: View = if (onOpenFilters == null) {
+            input
+        } else {
+            LinearLayout(themed).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(pad, pad / 2, pad, 0)
+                addView(input)
+            }
+        }
         val dialog = AlertDialog.Builder(context, R.style.Theme_TVApp_Dialog)
             .setTitle(R.string.search_channels)
-            .setView(input)
+            .setView(contentView)
             .setPositiveButton(R.string.apply, null)
-            .setNeutralButton(R.string.clear_search, null)
+            .setNeutralButton(
+                if (onOpenFilters != null && currentQuery.isBlank()) R.string.filter_open_button
+                else R.string.clear_search,
+                null,
+            )
             .setNegativeButton(R.string.close, null)
             .create()
         dialog.setOnShowListener {
@@ -140,10 +160,107 @@ object MainDialogs {
                 dialog.dismiss()
             }
             dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
-                onClear()
-                dialog.dismiss()
+                if (onOpenFilters != null && currentQuery.isBlank()) {
+                    dialog.dismiss()
+                    onOpenFilters()
+                } else {
+                    onClear()
+                    dialog.dismiss()
+                }
             }
         }
+        dialog.show()
+    }
+
+    /** Normal kanal listesi (Tumu / Uydu / IPTV / Favoriler) icin coktan secmeli filtre diyalogu. */
+    fun showNormalListFilterDialog(
+        context: Context,
+        currentOptions: NormalListFilterOptions,
+        onApply: (NormalListFilterOptions) -> Unit,
+    ) {
+        val themed = ContextThemeWrapper(context, R.style.Theme_TVApp_Dialog)
+        val density = context.resources.displayMetrics.density
+        val dp = { v: Int -> (v * density).toInt() }
+        var draft = currentOptions
+
+        val container = LinearLayout(themed).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+        }
+
+        val checkBoxes = mutableListOf<CheckBox>()
+        fun addFilterRow(
+            labelRes: Int,
+            checked: Boolean,
+            onToggle: (Boolean) -> Unit,
+        ): CheckBox {
+            val row = LinearLayout(themed).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(4) }
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.bg_settings_row)
+                isFocusable = true
+                isClickable = true
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            val cb = CheckBox(themed).apply {
+                isChecked = checked
+                isFocusable = false
+                isClickable = false
+                buttonTintList = context.getColorStateList(R.color.accent)
+            }
+            val label = TextView(themed).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    1f,
+                ).apply { marginStart = dp(10) }
+                setText(labelRes)
+                setTextColor(context.getColor(R.color.text_primary))
+                textSize = 14.5f
+            }
+            row.addView(cb)
+            row.addView(label)
+            row.setOnClickListener {
+                val next = !cb.isChecked
+                cb.isChecked = next
+                onToggle(next)
+            }
+            container.addView(row)
+            checkBoxes += cb
+            return cb
+        }
+
+        addFilterRow(R.string.filter_hide_radio, draft.hideRadio) {
+            draft = draft.copy(hideRadio = it)
+        }
+        lateinit var freeBox: CheckBox
+        lateinit var encBox: CheckBox
+        freeBox = addFilterRow(R.string.filter_only_free, draft.onlyFree) { checked ->
+            draft = draft.copy(onlyFree = checked, onlyEncrypted = if (checked) false else draft.onlyEncrypted)
+            if (checked) encBox.isChecked = false
+        }
+        encBox = addFilterRow(R.string.filter_only_encrypted, draft.onlyEncrypted) { checked ->
+            draft = draft.copy(onlyEncrypted = checked, onlyFree = if (checked) false else draft.onlyFree)
+            if (checked) freeBox.isChecked = false
+        }
+        addFilterRow(R.string.filter_hide_broken_iptv, draft.hideBrokenIptv) {
+            draft = draft.copy(hideBrokenIptv = it)
+        }
+        addFilterRow(R.string.filter_hide_locked, draft.hideLocked) {
+            draft = draft.copy(hideLocked = it)
+        }
+
+        val dialog = AlertDialog.Builder(context, R.style.Theme_TVApp_Dialog)
+            .setTitle(R.string.channel_list_filters_title)
+            .setView(container)
+            .setPositiveButton(R.string.apply) { _, _ -> onApply(draft) }
+            .setNeutralButton(R.string.clear_search) { _, _ -> onApply(NormalListFilterOptions()) }
+            .setNegativeButton(R.string.close, null)
+            .create()
         dialog.show()
     }
 
