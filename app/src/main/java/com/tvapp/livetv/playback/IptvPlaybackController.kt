@@ -69,9 +69,12 @@ class IptvPlaybackController(
     }
     private var fallbackDataSourceFactory: DataSource.Factory? = null
     private var formatFallbackAttempted = false
+    private var currentSourceIsHls = false
     private var retryCount = 0
     private var selectedVideoTrackId: String? = null
     private var released = false
+    private var preparingProfile = false
+    private val crashReportStore by lazy { CrashReportStore(appContext) }
     private var lastObservedPosition = C.TIME_UNSET
     private var lastProgressAt = SystemClock.elapsedRealtime()
     private var currentChannel: LiveChannel? = null
@@ -211,8 +214,9 @@ class IptvPlaybackController(
 
     fun play(channel: LiveChannel, startPositionMillis: Long = 0L) {
         require(channel.source == LiveChannel.Source.IPTV)
+        if (released) return
         preparationJob?.cancel()
-        released = true
+        preparingProfile = true
         tuneGeneration++
         val generation = tuneGeneration
         retryHandler.removeCallbacks(retryRunnable)
@@ -244,25 +248,26 @@ class IptvPlaybackController(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                if (generation != tuneGeneration) return@launch
-                CrashReportStore(appContext).recordDebug("IPTV_PROFILE_LOAD_FAILURE | ${error.javaClass.simpleName}")
+                if (generation != tuneGeneration || released) return@launch
+                preparingProfile = false
+                crashReportStore.recordDebug("IPTV_PROFILE_LOAD_FAILURE | ${error.javaClass.simpleName}")
                 healthPhase = IptvPlaybackPhase.FAILED
                 onPlaybackError?.invoke(PlaybackException(
                     appContext.getString(com.tvapp.livetv.R.string.iptv_profile_load_error), error, PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
                 ))
                 return@launch
             }
-            if (generation != tuneGeneration) return@launch
+            if (generation != tuneGeneration || released) return@launch
             try {
                 playPrepared(preparedChannel, startPositionMillis, options, preparedRemoveLiveOverlap)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                released = true
+                preparingProfile = false
                 automaticRecovery = false
                 player?.stop()
                 healthPhase = IptvPlaybackPhase.FAILED
-                CrashReportStore(appContext).recordDebug("IPTV_PREPARATION_FAILURE | ${error.javaClass.simpleName}")
+                crashReportStore.recordDebug("IPTV_PREPARATION_FAILURE | ${error.javaClass.simpleName}")
                 onPlaybackError?.invoke(PlaybackException(
                     appContext.getString(com.tvapp.livetv.R.string.iptv_error_generic), error, PlaybackException.ERROR_CODE_UNSPECIFIED,
                 ))
@@ -274,9 +279,10 @@ class IptvPlaybackController(
         .takeIf { it.startsWith("iptv:") }?.removePrefix("iptv:")?.toLongOrNull()
 
     private fun playPrepared(channel: LiveChannel, startPositionMillis: Long, options: IptvSourcePlaybackOptions, removeOverlap: Boolean) {
+        if (released) return
         val previousBufferedLive = bufferedLiveEnabled()
         removeLiveOverlap = removeOverlap
-        released = false
+        preparingProfile = false
         retryCount = 0
         formatFallbackAttempted = false
         selectedVideoTrackId = null
@@ -319,58 +325,61 @@ class IptvPlaybackController(
         bufferingStartedAt = null
         resetProgressObservation()
         healthPhase = IptvPlaybackPhase.PREPARING
-        val renderersFactory = DefaultRenderersFactory(appContext).apply {
-            setEnableDecoderFallback(true)
-            // Donanim MediaCodec oncelikli; cihaz desteklemezse (orn. AC-3/EAC-3/DTS)
-            // Jellyfin FFmpeg ses uzantisi veya yazilim cozucuye otomatik duser.
-            // Media3 API 31+ icin asenkron MediaCodec kuyrugunu zaten otomatik acar;
-            // API 30 TV SoC uyumlulugu icin zorla etkinlestirme yapilmaz.
-            setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-        }
-        val bufferedPrimary = bufferedLiveEnabled() && profile == IptvPlaybackProfile.PRIMARY
-        val bufferProfile = resolveIptvBufferProfile(
-            profile = profile,
-            isVod = isVod,
-            targetBufferSeconds = targetBufferSeconds,
-            bufferedLivePrimary = bufferedPrimary,
-        )
-        val loadControl = DefaultLoadControl.Builder().apply {
-            setBufferDurationsMs(
-                bufferProfile.minBufferMs,
-                bufferProfile.maxBufferMs,
-                bufferProfile.bufferForPlaybackMs,
-                bufferProfile.bufferForPlaybackAfterRebufferMs,
+        val exoPlayer = player ?: run {
+            val renderersFactory = DefaultRenderersFactory(appContext).apply {
+                setEnableDecoderFallback(true)
+                // Donanim MediaCodec oncelikli; cihaz desteklemezse (orn. AC-3/EAC-3/DTS)
+                // Jellyfin FFmpeg ses uzantisi veya yazilim cozucuye otomatik duser.
+                // Media3 API 31+ icin asenkron MediaCodec kuyrugunu zaten otomatik acar;
+                // API 30 TV SoC uyumlulugu icin zorla etkinlestirme yapilmaz.
+                setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            }
+            val bufferedPrimary = bufferedLiveEnabled() && profile == IptvPlaybackProfile.PRIMARY
+            val bufferProfile = resolveIptvBufferProfile(
+                profile = profile,
+                isVod = isVod,
+                targetBufferSeconds = targetBufferSeconds,
+                bufferedLivePrimary = bufferedPrimary,
             )
-            setBackBuffer(bufferProfile.backBufferMs, true)
-            setPrioritizeTimeOverSizeThresholds(true)
-        }.build()
-        val trackSelectionFactory = AdaptiveTrackSelection.Factory(
-            ADAPTIVE_MIN_DURATION_FOR_QUALITY_INCREASE_MS,
-            ADAPTIVE_MAX_DURATION_FOR_QUALITY_DECREASE_MS,
-            ADAPTIVE_MIN_DURATION_TO_RETAIN_MS,
-            ADAPTIVE_BANDWIDTH_FRACTION,
-        )
-        val selector = trackSelector ?: DefaultTrackSelector(appContext, trackSelectionFactory).also {
-            trackSelector = it
-        }
-        val audioAttributes = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-            .build()
-        val exoPlayer = player ?: ExoPlayer.Builder(appContext, renderersFactory)
-            .setBandwidthMeter(bandwidthMeter)
-            .setTrackSelector(selector)
-            .setLoadControl(loadControl)
-            .setHandleAudioBecomingNoisy(profile == IptvPlaybackProfile.PRIMARY)
-            .setAudioAttributes(audioAttributes, profile == IptvPlaybackProfile.PRIMARY)
-            .build().also { created ->
+            val loadControl = DefaultLoadControl.Builder().apply {
+                setBufferDurationsMs(
+                    bufferProfile.minBufferMs,
+                    bufferProfile.maxBufferMs,
+                    bufferProfile.bufferForPlaybackMs,
+                    bufferProfile.bufferForPlaybackAfterRebufferMs,
+                )
+                setBackBuffer(bufferProfile.backBufferMs, true)
+                setPrioritizeTimeOverSizeThresholds(true)
+            }.build()
+            val trackSelectionFactory = AdaptiveTrackSelection.Factory(
+                ADAPTIVE_MIN_DURATION_FOR_QUALITY_INCREASE_MS,
+                ADAPTIVE_MAX_DURATION_FOR_QUALITY_DECREASE_MS,
+                ADAPTIVE_MIN_DURATION_TO_RETAIN_MS,
+                ADAPTIVE_BANDWIDTH_FRACTION,
+            )
+            val selector = trackSelector ?: DefaultTrackSelector(appContext, trackSelectionFactory).also {
+                trackSelector = it
+            }
+            val audioAttributes = AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .build()
+            ExoPlayer.Builder(appContext, renderersFactory)
+                .setBandwidthMeter(bandwidthMeter)
+                .setTrackSelector(selector)
+                .setLoadControl(loadControl)
+                .setHandleAudioBecomingNoisy(profile == IptvPlaybackProfile.PRIMARY)
+                .setAudioAttributes(audioAttributes, profile == IptvPlaybackProfile.PRIMARY)
+                .build()
+        }.also { created ->
+            if (player != null) return@also
             created.trackSelectionParameters = created.trackSelectionParameters.buildUpon()
                 .setMaxVideoSize(profile.maximumWidth, profile.maximumHeight)
                 .setMaxVideoBitrate(profile.maximumBitrate)
                 .build()
             created.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (released) return
+                    if (released || preparingProfile) return
                     when (playbackState) {
                         Player.STATE_BUFFERING -> {
                             if (bufferingStartedAt == null) bufferingStartedAt = SystemClock.elapsedRealtime()
@@ -426,19 +435,24 @@ class IptvPlaybackController(
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
-                    if (released) return
-                    if (tryProgressiveFallback(error)) return
+                    if (released || preparingProfile) return
+                    if (tryFormatFallback(error)) return
                     lastErrorCode = error.errorCodeName
                     lastFailureClass = classifyIptvPlaybackFailure(error.errorCodeName)
                     updateHealthPhase(IptvPlaybackPhase.FAILED)
-                    // Connection-type failures (DNS, timeout, HTTP status) rarely
+                    val diagnosisKind = IptvErrorClassifier.diagnose(error).kind
+                    val isPermanentFailure = diagnosisKind in PERMANENT_FAILURE_KINDS
+                    // Connection-type failures (DNS, timeout, transient HTTP 5xx) rarely
                     // recover by re-preparing the same URI: retry once quickly so a
-                    // transient blip is covered, then surface the error so the
-                    // alternative-stream path in the app can take over instead of
-                    // stalling the screen in silent retries for several seconds.
+                    // transient blip is covered; permanent failures (404/410/403/HTML/codec)
+                    // surface immediately without wasting a retry cycle.
                     val isConnectionFailure = lastFailureClass in CONNECTION_FAILURE_CLASSES
-                    val maxRetries = if (isConnectionFailure) 1 else MAX_RETRY_COUNT
-                    if (!released && automaticRecovery && retryCount < maxRetries) {
+                    val maxRetries = when {
+                        isPermanentFailure -> 0
+                        isConnectionFailure -> 1
+                        else -> MAX_RETRY_COUNT
+                    }
+                    if (!released && !preparingProfile && automaticRecovery && retryCount < maxRetries) {
                         val delay = if (isConnectionFailure) {
                             CONNECTION_RETRY_DELAY_MS
                         } else {
@@ -453,7 +467,7 @@ class IptvPlaybackController(
                 }
 
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                    if (released || !continuousLiveEnabled() || reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) return
+                    if (released || preparingProfile || !continuousLiveEnabled() || reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) return
                     val generation = tuneGeneration
                     retryHandler.post {
                         if (generation != tuneGeneration || released) return@post
@@ -461,13 +475,13 @@ class IptvPlaybackController(
                         if (current.currentMediaItemIndex > 0) {
                             current.removeMediaItems(0, current.currentMediaItemIndex)
                             resetProgressObservation()
-                            CrashReportStore(appContext).recordDebug("IPTV_LIVE_CONTINUATION | transitioned")
+                            crashReportStore.recordDebug("IPTV_LIVE_CONTINUATION | transitioned")
                         }
                     }
                 }
 
                 override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                    if (playWhenReady || released || !continuousLiveEnabled()) return
+                    if (playWhenReady || released || preparingProfile || !continuousLiveEnabled()) return
                     val current = player ?: return
                     val next = current.currentMediaItemIndex + 1
                     if (next < current.mediaItemCount) current.removeMediaItems(next, current.mediaItemCount)
@@ -522,8 +536,8 @@ class IptvPlaybackController(
             liveEdge = liveEdge,
             reconnectLive = bufferedLiveEnabled(),
             removeLiveOverlap = removeLiveOverlap,
-            livePrefetchBytes = if (profile == IptvPlaybackProfile.PRIMARY) 8 * 1024 * 1024 else 2 * 1024 * 1024,
-            diagnostics = CrashReportStore(appContext)::recordDebug,
+            livePrefetchBytes = if (profile == IptvPlaybackProfile.PRIMARY) 4 * 1024 * 1024 else 2 * 1024 * 1024,
+            diagnostics = crashReportStore::recordDebug,
         )
         val mediaItemBuilder = MediaItem.Builder()
             .setUri(channel.uri)
@@ -559,7 +573,8 @@ class IptvPlaybackController(
         val inferredType = mediaItem.localConfiguration?.mimeType?.let { mime ->
             if (mime == MimeTypes.APPLICATION_M3U8) C.CONTENT_TYPE_HLS else null
         } ?: Util.inferContentType(Uri.parse(channel.uri))
-        val sourceFactory: MediaSource.Factory = if (inferredType == C.CONTENT_TYPE_HLS) {
+        currentSourceIsHls = inferredType == C.CONTENT_TYPE_HLS
+        val sourceFactory: MediaSource.Factory = if (currentSourceIsHls) {
             HlsMediaSource.Factory(defaultDataSource)
                 .setAllowChunklessPreparation(true)
                 .setLoadErrorHandlingPolicy(loadErrorPolicy)
@@ -588,22 +603,41 @@ class IptvPlaybackController(
         com.tvapp.livetv.settings.IptvSubtitleAppearanceStore(appContext).apply(playerView)
     }
 
-    private fun tryProgressiveFallback(error: PlaybackException): Boolean {
+    private fun tryFormatFallback(error: PlaybackException): Boolean {
         val current = player ?: return false
         val item = current.currentMediaItem ?: return false
         val config = item.localConfiguration ?: return false
         val factory = fallbackDataSourceFactory ?: return false
-        if (!IptvFormatFallback.allowed(error.errorCode, config.uri.path, formatFallbackAttempted,
-                config.drmConfiguration != null)) return false
+        val target = IptvFormatFallback.resolveFallback(
+            errorCode = error.errorCode,
+            path = config.uri.path,
+            currentWasHls = currentSourceIsHls,
+            attempted = formatFallbackAttempted,
+            hasDrm = config.drmConfiguration != null,
+        )
+        if (target == IptvFallbackTarget.NONE) return false
         formatFallbackAttempted = true
         retryHandler.removeCallbacks(retryRunnable)
         val position = current.currentPosition.coerceAtLeast(0L)
         val playWhenReady = current.playWhenReady
-        val progressiveFactory = ProgressiveMediaSource.Factory(factory, IptvDataSourceFactory.createExtractors())
-            .setLoadErrorHandlingPolicy(loadErrorPolicy)
-        mediaSourceFactory = progressiveFactory
-        val source = createPlaybackSource(progressiveFactory, item)
-        CrashReportStore(appContext).recordDebug("IPTV_FORMAT_FALLBACK | progressive_same_url")
+        val nextFactory: MediaSource.Factory = when (target) {
+            IptvFallbackTarget.PROGRESSIVE -> {
+                currentSourceIsHls = false
+                crashReportStore.recordDebug("IPTV_FORMAT_FALLBACK | progressive_same_url")
+                ProgressiveMediaSource.Factory(factory, IptvDataSourceFactory.createExtractors())
+                    .setLoadErrorHandlingPolicy(loadErrorPolicy)
+            }
+            IptvFallbackTarget.HLS -> {
+                currentSourceIsHls = true
+                crashReportStore.recordDebug("IPTV_FORMAT_FALLBACK | hls_same_url")
+                HlsMediaSource.Factory(factory)
+                    .setAllowChunklessPreparation(true)
+                    .setLoadErrorHandlingPolicy(loadErrorPolicy)
+            }
+            IptvFallbackTarget.NONE -> return false
+        }
+        mediaSourceFactory = nextFactory
+        val source = createPlaybackSource(nextFactory, item)
         current.setMediaSource(source, if (currentChannel?.iptvContentType.equals("VOD", true)) position else 0L)
         current.prepare()
         current.playWhenReady = playWhenReady
@@ -724,8 +758,8 @@ class IptvPlaybackController(
         if (continuousLiveEnabled()) {
             currentChannel?.let { play(it); return true }
         }
-        if (released) {
-            currentChannel?.let { play(it); return true }
+        if (released || preparingProfile) {
+            if (!released) currentChannel?.let { play(it); return true }
             return false
         }
         val current = player ?: return false
@@ -1012,6 +1046,7 @@ class IptvPlaybackController(
         preparationScope.coroutineContext.cancelChildren()
         tuneGeneration++
         released = true
+        preparingProfile = false
         cancelPendingWatchdogRecovery()
         retryHandler.removeCallbacks(retryRunnable)
         retryHandler.removeCallbacks(watchdogRunnable)
@@ -1203,6 +1238,13 @@ class IptvPlaybackController(
             IptvPlaybackFailureClass.NETWORK,
             IptvPlaybackFailureClass.HTTP,
             IptvPlaybackFailureClass.TIMEOUT,
+        )
+        private val PERMANENT_FAILURE_KINDS = setOf(
+            IptvErrorKind.HTTP_NOT_FOUND,
+            IptvErrorKind.HTTP_FORBIDDEN,
+            IptvErrorKind.INVALID_CONTENT_TYPE,
+            IptvErrorKind.CLEARTEXT_BLOCKED,
+            IptvErrorKind.DECODER_UNSUPPORTED,
         )
         const val CONNECTION_RETRY_DELAY_MS = 300L
         const val MIN_BUFFER_MS = 10_000

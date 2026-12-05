@@ -15,6 +15,7 @@ internal class BufferedLiveInputStream(
     init { require(capacityBytes >= CHUNK_BYTES * 3) }
     // Leave room for the producer's chunk and the consumer's current chunk.
     private val queue = ArrayBlockingQueue<ByteArray>(capacityBytes / CHUNK_BYTES - 2)
+    private val chunkPool = ArrayBlockingQueue<ByteArray>(maxOf(4, capacityBytes / CHUNK_BYTES))
     @Volatile private var closed = false
     @Volatile private var finished = false
     @Volatile private var failure: IOException? = null
@@ -23,11 +24,23 @@ internal class BufferedLiveInputStream(
     private val worker = thread(name = "TVApp-live-prefetch", isDaemon = true) {
         try {
             while (!closed) {
-                val chunk = ByteArray(CHUNK_BYTES)
+                val chunk = chunkPool.poll() ?: ByteArray(CHUNK_BYTES)
                 val count = source.read(chunk)
-                if (count < 0) break
-                if (count == 0) continue
-                val data = if (count == chunk.size) chunk else chunk.copyOf(count)
+                if (count < 0) {
+                    chunkPool.offer(chunk)
+                    break
+                }
+                if (count == 0) {
+                    chunkPool.offer(chunk)
+                    continue
+                }
+                val data = if (count == chunk.size) {
+                    chunk
+                } else {
+                    val sliced = chunk.copyOf(count)
+                    chunkPool.offer(chunk)
+                    sliced
+                }
                 while (!closed && !queue.offer(data, WAIT_MS, TimeUnit.MILLISECONDS)) Unit
             }
         } catch (error: IOException) {
@@ -40,7 +53,13 @@ internal class BufferedLiveInputStream(
         } finally {
             try { source.close() }
             catch (error: IOException) { if (!closed && failure == null) failure = error }
-            finally { if (closed) queue.clear(); finished = true }
+            finally {
+                if (closed) {
+                    queue.clear()
+                    chunkPool.clear()
+                }
+                finished = true
+            }
         }
     }
 
@@ -71,7 +90,11 @@ internal class BufferedLiveInputStream(
             val count = minOf(length, chunk.size - position)
             chunk.copyInto(buffer, offset, position, position + count)
             position += count
-            if (position == chunk.size) { current = null; position = 0 }
+            if (position == chunk.size) {
+                if (chunk.size == CHUNK_BYTES) chunkPool.offer(chunk)
+                current = null
+                position = 0
+            }
             return count
         }
     }
@@ -80,6 +103,7 @@ internal class BufferedLiveInputStream(
         if (closed) return
         closed = true
         queue.clear()
+        chunkPool.clear()
         worker.interrupt()
         source.close()
     }

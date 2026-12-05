@@ -9,6 +9,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import com.tvapp.livetv.BuildConfig
 import com.tvapp.livetv.data.StalkerStreamUri
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
@@ -68,7 +69,6 @@ object IptvDataSourceFactory {
             androidx.media3.extractor.mp4.FragmentedMp4Extractor.FLAG_WORKAROUND_IGNORE_TFDT_BOX or
                 androidx.media3.extractor.mp4.FragmentedMp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS,
         )
-        .setMatroskaExtractorFlags(androidx.media3.extractor.mkv.MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES)
 
     private const val CONNECT_TIMEOUT_MS = 12_000
     private const val LIVE_CONNECT_TIMEOUT_MS = 8_000
@@ -96,12 +96,17 @@ object IptvDataSourceFactory {
 
     // Ortak ConnectionPool ve Dispatcher paylasimi: HLS segmentlerinde Keep-Alive
     // yeniden kullanimi saglar ve ikinci bir thread havuzu/bellek yukunu onler.
+    // Play (paid) varyantinda standart sistem TLS dogrulamasi kullanilir.
     private val BASE_HTTP_CLIENT = OkHttpClient.Builder()
         .connectionPool(ConnectionPool(8, 2, TimeUnit.MINUTES))
         .connectTimeout(CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
         .readTimeout(READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
-        .sslSocketFactory(trustAllSslSocketFactory, trustAllCerts[0] as javax.net.ssl.X509TrustManager)
-        .hostnameVerifier { _, _ -> true }
+        .apply {
+            if (!BuildConfig.STORE_BILLING_ENABLED) {
+                sslSocketFactory(trustAllSslSocketFactory, trustAllCerts[0] as javax.net.ssl.X509TrustManager)
+                hostnameVerifier { _, _ -> true }
+            }
+        }
         .followRedirects(true)
         .followSslRedirects(true)
         .retryOnConnectionFailure(true)
