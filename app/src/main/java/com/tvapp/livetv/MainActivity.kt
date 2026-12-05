@@ -3242,6 +3242,13 @@ class MainActivity : TvRemoteActivity() {
         binding.iptvBufferingCorner.indeterminateTintList = vurguTint
         binding.vodEpisodesCount.setTextColor(palette.anaVurgu)
         binding.inputSummary.setTextColor(palette.anaVurgu)
+        binding.blackoutAnimation.addValueCallback(
+            com.airbnb.lottie.model.KeyPath("**"),
+            com.airbnb.lottie.LottieProperty.COLOR_FILTER,
+            com.airbnb.lottie.value.LottieValueCallback(
+                com.airbnb.lottie.SimpleColorFilter(palette.anaVurgu),
+            ),
+        )
         vodPlayerOverlayController?.setColorPalette(palette)
         multiViewController.setColorPalette(palette)
     }
