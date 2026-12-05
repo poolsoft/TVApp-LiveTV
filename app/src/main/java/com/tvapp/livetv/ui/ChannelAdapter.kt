@@ -24,7 +24,7 @@ import com.tvapp.livetv.image.ChannelLogoLoader
 class ChannelAdapter(
     private val onSelected: (LiveChannel) -> Unit,
     private val onManage: (LiveChannel) -> Unit,
-    private val onFocused: (LiveChannel) -> Unit,
+    private val onFocused: (LiveChannel, Int, Int) -> Unit,
     private val isParentalLocked: (LiveChannel) -> Boolean,
 ) : RecyclerView.Adapter<ChannelAdapter.ChannelViewHolder>() {
     private val channels = mutableListOf<LiveChannel>()
@@ -220,8 +220,57 @@ class ChannelAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
         private var appliedTheme: com.tvapp.livetv.settings.OsdTheme? = null
         private var appliedPalette: com.tvapp.livetv.settings.AppColorPalette? = null
+        private var boundChannel: LiveChannel? = null
+
+        init {
+            val metrics = binding.root.resources.displayMetrics
+            val rowHeight = (metrics.heightPixels * ROW_HEIGHT_FRACTION).toInt()
+            val logoWidth = (rowHeight * LOGO_WIDTH_FRACTION).toInt()
+            val logoHeight = (rowHeight * LOGO_HEIGHT_FRACTION).toInt()
+            val numberWidth = (metrics.widthPixels * NUMBER_WIDTH_FRACTION).toInt()
+
+            if (binding.root.layoutParams.height != rowHeight) {
+                binding.root.layoutParams = binding.root.layoutParams.apply { height = rowHeight }
+            }
+            if (binding.channelLogo.layoutParams.width != logoWidth ||
+                binding.channelLogo.layoutParams.height != logoHeight
+            ) {
+                binding.channelLogo.layoutParams = binding.channelLogo.layoutParams.apply {
+                    width = logoWidth
+                    height = logoHeight
+                }
+            }
+            if (binding.channelNumber.layoutParams.width != numberWidth) {
+                binding.channelNumber.layoutParams = binding.channelNumber.layoutParams.apply {
+                    width = numberWidth
+                }
+            }
+
+            binding.root.setOnClickListener {
+                val channel = boundChannel ?: return@setOnClickListener
+                select(channel.sourceKey)
+                onSelected(channel)
+            }
+            binding.root.setOnLongClickListener {
+                val channel = boundChannel ?: return@setOnLongClickListener false
+                onManage(channel)
+                true
+            }
+            binding.root.setOnFocusChangeListener { view, hasFocus ->
+                if (!hasFocus) return@setOnFocusChangeListener
+                val channel = boundChannel ?: return@setOnFocusChangeListener
+                val pos = bindingAdapterPosition
+                onFocused(channel, pos, channels.size)
+                if (rowOptions.showLogo && pos in channels.indices) {
+                    val movingUp = lastFocusedPosition != RecyclerView.NO_POSITION && pos < lastFocusedPosition
+                    lastFocusedPosition = pos
+                    prefetchAround(view, pos, movingUp)
+                }
+            }
+        }
 
         fun bind(channel: LiveChannel, program: ProgramSummary?) = with(binding) {
+            boundChannel = channel
             if (appliedTheme != rowOptions.osdTheme || appliedPalette != rowOptions.colorPalette) {
                 root.background = AppPaletteAppearance.kanalSatirArkaPlani(
                     root.context,
@@ -232,17 +281,6 @@ class ChannelAdapter(
                 programProgress.progressTintList = ColorStateList.valueOf(rowOptions.colorPalette.anaVurgu)
                 appliedTheme = rowOptions.osdTheme
                 appliedPalette = rowOptions.colorPalette
-            }
-            val metrics = root.resources.displayMetrics
-            val screenHeight = metrics.heightPixels
-            val rowHeight = (screenHeight * ROW_HEIGHT_FRACTION).toInt()
-            root.layoutParams = root.layoutParams.apply { height = rowHeight }
-            channelLogo.layoutParams = channelLogo.layoutParams.apply {
-                width = (rowHeight * LOGO_WIDTH_FRACTION).toInt()
-                height = (rowHeight * LOGO_HEIGHT_FRACTION).toInt()
-            }
-            channelNumber.layoutParams = channelNumber.layoutParams.apply {
-                width = (metrics.widthPixels * NUMBER_WIDTH_FRACTION).toInt()
             }
             val displayNumber = channel.displayNumber.ifBlank { "-" }
             channelNumber.text = displayNumber
@@ -301,25 +339,6 @@ class ChannelAdapter(
             sourceBadge.visibility = View.GONE
             bindSelection(channel)
             bindHealth(channel)
-            root.setOnClickListener {
-                select(channel.sourceKey)
-                onSelected(channel)
-            }
-            root.setOnLongClickListener {
-                onManage(channel)
-                true
-            }
-            root.setOnFocusChangeListener { _, hasFocus ->
-                if (hasFocus) {
-                    onFocused(channel)
-                    val pos = bindingAdapterPosition
-                    if (rowOptions.showLogo && pos in channels.indices) {
-                        val movingUp = lastFocusedPosition != RecyclerView.NO_POSITION && pos < lastFocusedPosition
-                        lastFocusedPosition = pos
-                        prefetchAround(root, pos, movingUp)
-                    }
-                }
-            }
         }
 
         fun bindProgram(channel: LiveChannel, program: ProgramSummary?) = with(binding) {

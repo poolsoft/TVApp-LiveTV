@@ -917,8 +917,8 @@ class MainActivity : TvRemoteActivity() {
         adapter = ChannelAdapter(
             ::confirmListChannel,
             ::showChannelManagement,
-            { channel ->
-                updateChannelFocusCounter(channel)
+            { channel, position, total ->
+                updateChannelFocusCounter(position, total)
                 scheduleFocusedTune(channel)
             },
             { channel -> parentalControlStore.isLocked(channel.sourceKey) },
@@ -926,6 +926,8 @@ class MainActivity : TvRemoteActivity() {
         binding.channelList.layoutManager = LinearLayoutManager(this)
         binding.channelList.adapter = adapter
         binding.channelList.itemAnimator = null
+        binding.channelList.setHasFixedSize(true)
+        binding.channelList.setItemViewCacheSize(12)
         binding.channelList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
                 if (newState == RecyclerView.SCROLL_STATE_IDLE) loadVisiblePrograms()
@@ -5655,13 +5657,11 @@ class MainActivity : TvRemoteActivity() {
         renderChannelListEmptyState()
     }
 
-    private fun updateChannelFocusCounter(focused: LiveChannel) {
-        val list = panelChannels()
-        val total = list.size
-        if (total <= 0) return
-        val index = list.indexOfFirst { it.sourceKey == focused.sourceKey }
-        if (index >= 0) {
-            binding.channelCount.text = "${index + 1} / $total"
+    private fun updateChannelFocusCounter(position: Int, total: Int) {
+        if (total <= 0 || position !in 0 until total) return
+        val nextText = "${position + 1} / $total"
+        if (binding.channelCount.text != nextText) {
+            binding.channelCount.text = nextText
         }
     }
 
