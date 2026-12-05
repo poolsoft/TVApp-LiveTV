@@ -1033,6 +1033,14 @@
     <string name="web_no_channels_found">Kanal bulunamadı.</string>
     <string name="web_admin_always_on">Web yönetimini sürekli açık tut</string>
     <string name="settings_desc_web_admin_always_on">Uygulama açık olduğu sürece yerel ağda web editörü zaman aşımı olmadan çalıştırır</string>
+    <string name="web_admin_permanent_password">Kalıcı Web Şifresi</string>
+    <string name="settings_desc_web_admin_password">Otomatik 4 haneli koda ek olarak her zaman geçerli sabit bir web şifresi belirler.</string>
+    <string name="web_admin_password_set">Ayarlı</string>
+    <string name="web_admin_password_hint">En az 4 karakter şifre</string>
+    <string name="web_admin_password_too_short">Şifre en az 4 karakter olmalıdır.</string>
+    <string name="web_admin_password_saved">Kalıcı web şifresi kaydedildi.</string>
+    <string name="web_admin_password_clear">Şifreyi Kaldır</string>
+    <string name="web_admin_password_cleared">Kalıcı web şifresi kaldırıldı.</string>
     <string name="web_admin_status_label">Web yönetim adresi</string>
     <string name="web_admin_starting">Başlatılıyor…</string>
     <string name="web_filter_broken">🔴 Çalışmayanlar</string>

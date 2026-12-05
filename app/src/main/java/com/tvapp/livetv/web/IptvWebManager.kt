@@ -64,7 +64,15 @@ internal class IptvWebManager(
             LABELS.forEach { (key, id) -> labels.put(key, context.getString(id)) }
             val page = context.resources.openRawResource(R.raw.iptv_web).bufferedReader().use { it.readText() }
                 .replace("__LABELS__", labels.toString().replace("<", "\\u003c"))
-            IptvWebServer(address, page, onPaired = sessionTimeout::touch, api = ::api).also {
+            IptvWebServer(
+                address = address,
+                page = page,
+                onPaired = sessionTimeout::touch,
+                secondaryCodeVerifier = { candidate ->
+                    com.tvapp.livetv.settings.WebAdminPreferencesStore(context).verifyPermanentPassword(candidate)
+                },
+                api = ::api,
+            ).also {
                 synchronized(this@IptvWebManager) {
                     if (stopped) { it.close(); throw CancellationException("Screen closed") }
                     server = it

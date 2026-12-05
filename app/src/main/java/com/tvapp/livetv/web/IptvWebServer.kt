@@ -22,6 +22,7 @@ class IptvWebServer(
     address: InetAddress,
     private val page: String,
     private val onPaired: () -> Unit = {},
+    private val secondaryCodeVerifier: (String) -> Boolean = { false },
     private val api: suspend (String, JSONObject) -> WebReply,
 ) : Closeable {
     private val random = SecureRandom()
@@ -109,9 +110,12 @@ class IptvWebServer(
         if (path == "/pair") {
             val reply = synchronized(this) {
                 val now = System.nanoTime()
+                val entered = json.optString("code")
+                val valid = MessageDigest.isEqual(entered.toByteArray(), pairingCode.toByteArray()) ||
+                    (entered.isNotBlank() && secondaryCodeVerifier(entered))
                 when {
                     now < blockedUntil -> WebReply(429)
-                    !MessageDigest.isEqual(json.optString("code").toByteArray(), pairingCode.toByteArray()) -> {
+                    !valid -> {
                         if (++badCodes >= 5) { badCodes = 0; blockedUntil = now + 60_000_000_000L }
                         WebReply(401)
                     }

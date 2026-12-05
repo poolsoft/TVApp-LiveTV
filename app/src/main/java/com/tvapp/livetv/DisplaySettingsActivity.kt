@@ -679,6 +679,18 @@ class DisplaySettingsActivity : TvRemoteActivity() {
             }
             webRow?.value?.maxWidth = dp(320)
         }
+        val passwordLabel = if (webAdminStore.hasPermanentPassword) {
+            getString(R.string.web_admin_password_set)
+        } else {
+            getString(R.string.not_configured_short)
+        }
+        action(
+            R.string.web_admin_permanent_password,
+            passwordLabel,
+            R.string.settings_desc_web_admin_password,
+        ) {
+            showWebAdminPasswordDialog()
+        }
 
         section(R.string.playback_settings)
         val iptvPlaybackPreferences = iptvPlaybackStore.load()
@@ -1779,6 +1791,40 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         content.post {
             paletKartlari[secilenPalet]?.requestFocus()
         }
+    }
+
+    private fun showWebAdminPasswordDialog() {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = getString(R.string.web_admin_password_hint)
+            setTextColor(getColor(R.color.text_primary))
+            setHintTextColor(getColor(R.color.text_secondary))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        val builder = AlertDialog.Builder(this, R.style.Theme_TVApp_Dialog)
+            .setTitle(R.string.web_admin_permanent_password)
+            .setView(input)
+            .setPositiveButton(R.string.save) { _, _ ->
+                val raw = input.text?.toString()?.trim().orEmpty()
+                if (raw.length < 4) {
+                    Toast.makeText(this, R.string.web_admin_password_too_short, Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                webAdminStore.setPermanentPassword(raw)
+                markChanged()
+                Toast.makeText(this, R.string.web_admin_password_saved, Toast.LENGTH_SHORT).show()
+                showPage(SettingsPage.IPTV_EPG, moveFocusToTab = false)
+            }
+            .setNegativeButton(R.string.close, null)
+        if (webAdminStore.hasPermanentPassword) {
+            builder.setNeutralButton(R.string.web_admin_password_clear) { _, _ ->
+                webAdminStore.setPermanentPassword(null)
+                markChanged()
+                Toast.makeText(this, R.string.web_admin_password_cleared, Toast.LENGTH_SHORT).show()
+                showPage(SettingsPage.IPTV_EPG, moveFocusToTab = false)
+            }
+        }
+        builder.show()
     }
 
     private fun update(transform: DisplayPreferences.() -> DisplayPreferences) {

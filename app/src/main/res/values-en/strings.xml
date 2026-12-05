@@ -1033,6 +1033,14 @@
     <string name="web_no_channels_found">No channels found.</string>
     <string name="web_admin_always_on">Keep web admin always active</string>
     <string name="settings_desc_web_admin_always_on">Keeps the LAN web editor running without timeout while TVApp is open</string>
+    <string name="web_admin_permanent_password">Permanent Web Password</string>
+    <string name="settings_desc_web_admin_password">Sets a permanent web password that always works alongside the automatic 4-digit code.</string>
+    <string name="web_admin_password_set">Configured</string>
+    <string name="web_admin_password_hint">At least 4 characters</string>
+    <string name="web_admin_password_too_short">Password must be at least 4 characters.</string>
+    <string name="web_admin_password_saved">Permanent web password saved.</string>
+    <string name="web_admin_password_clear">Remove Password</string>
+    <string name="web_admin_password_cleared">Permanent web password removed.</string>
     <string name="web_admin_status_label">Web admin address</string>
     <string name="web_admin_starting">Starting…</string>
     <string name="web_filter_broken">🔴 Broken</string>

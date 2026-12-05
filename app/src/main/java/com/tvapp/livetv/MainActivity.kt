@@ -1949,10 +1949,12 @@ class MainActivity : TvRemoteActivity() {
             return
         }
         binding.iptvBufferingContainer.visibility = View.GONE
+        binding.iptvBufferingCorner.visibility = View.GONE
         osdCoordinator.hideStatus()
 
         binding.playbackErrorMessage.text = detail
         binding.playbackErrorContainer.visibility = View.VISIBLE
+        vodPlayerOverlayController?.updateControls()
 
         statusRetryAction = channel?.let { failedChannel ->
             { selectChannel(failedChannel, recordHistory = !currentPlaybackUsesIptvLibrary) }
