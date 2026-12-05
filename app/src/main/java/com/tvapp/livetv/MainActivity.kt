@@ -3233,7 +3233,6 @@ class MainActivity : TvRemoteActivity() {
         binding.infoProgress.progressTintList = vurguTint
         binding.iptvControlProgress.progressTintList = vurguTint
         binding.vodProgressBar.progressTintList = vurguTint
-        binding.vodVolumeBar.progressTintList = vurguTint
         binding.iptvBufferingSpinner.indeterminateTintList = vurguTint
         binding.iptvBufferingCorner.indeterminateTintList = vurguTint
         binding.vodEpisodesCount.setTextColor(palette.anaVurgu)

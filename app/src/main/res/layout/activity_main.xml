@@ -1348,15 +1348,14 @@
 
                 <LinearLayout
                     android:id="@+id/vod_volume_container"
-                    android:layout_width="wrap_content"
+                    android:layout_width="40dp"
                     android:layout_height="40dp"
-                    android:layout_marginStart="16dp"
+                    android:layout_marginStart="12dp"
                     android:background="@drawable/bg_vod_button"
                     android:clickable="true"
                     android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="10dp">
+                    android:gravity="center"
+                    android:orientation="horizontal">
 
                     <ImageView
                         android:id="@+id/vod_volume_icon"
@@ -1364,17 +1363,6 @@
                         android:layout_height="20dp"
                         android:src="@drawable/ic_volume"
                         app:tint="@color/text_primary" />
-
-                    <ProgressBar
-                        android:id="@+id/vod_volume_bar"
-                        style="?android:attr/progressBarStyleHorizontal"
-                        android:layout_width="60dp"
-                        android:layout_height="4dp"
-                        android:layout_marginStart="8dp"
-                        android:max="100"
-                        android:progress="75"
-                        android:progressBackgroundTint="#40FFFFFF"
-                        android:progressTint="@color/accent" />
                 </LinearLayout>
 
                 <View

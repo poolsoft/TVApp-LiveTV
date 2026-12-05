@@ -69,7 +69,6 @@ class VodPlayerOverlayController(
     private var ardisikSarmaSayisi = 0
     private var sarmaGeriBildirimMetni: String? = null
     private var sarmaGeriBildirimBitisMs = 0L
-    private var volumeAdjustMode = false
     var isShowingControls = false
         private set
 
@@ -159,12 +158,6 @@ class VodPlayerOverlayController(
             activateSelectedTarget()
             showControls()
         }
-        binding.vodVolumeContainer.setOnLongClickListener {
-            selectedTarget = VodControlTarget.VOLUME
-            toggleVolumeMute()
-            showControls()
-            true
-        }
         binding.vodBtnList.setOnClickListener {
             selectedTarget = VodControlTarget.LIST
             activateSelectedTarget()
@@ -245,7 +238,6 @@ class VodPlayerOverlayController(
     fun hideControls() {
         controlsJob?.cancel()
         tickerJob?.cancel()
-        volumeAdjustMode = false
         binding.vodPlayerOverlay.visibility = View.GONE
     }
 
@@ -375,10 +367,12 @@ class VodPlayerOverlayController(
 
     private fun updateVolumeUi() {
         val am = getAudioManager() ?: return
-        val current = am.getStreamVolume(AudioManager.STREAM_MUSIC)
-        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        binding.vodVolumeBar.progress = (current * 100 / max).coerceIn(0, 100)
-        binding.vodVolumeIcon.alpha = if (current == 0) 0.4f else 1.0f
+        val muted = am.isStreamMute(AudioManager.STREAM_MUSIC) ||
+            am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+        binding.vodVolumeIcon.setImageResource(
+            if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume,
+        )
+        binding.vodVolumeIcon.alpha = 1.0f
     }
 
     fun adjustVolume(delta: Int) {
@@ -390,11 +384,12 @@ class VodPlayerOverlayController(
 
     fun toggleVolumeMute() {
         val am = getAudioManager() ?: return
-        val current = am.getStreamVolume(AudioManager.STREAM_MUSIC)
-        if (current > 0) {
-            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI)
-        } else {
+        val muted = am.isStreamMute(AudioManager.STREAM_MUSIC) ||
+            am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+        if (muted) {
             am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, AudioManager.FLAG_SHOW_UI)
+        } else {
+            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI)
         }
         updateVolumeUi()
     }
@@ -424,16 +419,10 @@ class VodPlayerOverlayController(
             binding.vodTimelineRow.setBackgroundResource(R.drawable.bg_vod_timeline)
         }
 
-        if (selectedTarget != VodControlTarget.VOLUME) {
-            volumeAdjustMode = false
-        }
         highlight(binding.vodBtnPlayPause, selectedTarget == VodControlTarget.PLAY_PAUSE)
         highlight(binding.vodBtnRewind, selectedTarget == VodControlTarget.REWIND)
         highlight(binding.vodBtnForward, selectedTarget == VodControlTarget.FORWARD)
         highlight(binding.vodVolumeContainer, selectedTarget == VodControlTarget.VOLUME)
-        val sesOdakli = selectedTarget == VodControlTarget.VOLUME && volumeAdjustMode
-        binding.vodVolumeContainer.scaleX = if (sesOdakli) 1.06f else 1.0f
-        binding.vodVolumeContainer.scaleY = if (sesOdakli) 1.06f else 1.0f
         if (hasEpisodes?.invoke() == true) {
             highlight(binding.vodBtnList, selectedTarget == VodControlTarget.LIST)
         }
@@ -462,10 +451,7 @@ class VodPlayerOverlayController(
             }
             VodControlTarget.REWIND -> kademeliSar(-1)
             VodControlTarget.FORWARD -> kademeliSar(1)
-            VodControlTarget.VOLUME -> {
-                volumeAdjustMode = !volumeAdjustMode
-                renderSelection()
-            }
+            VodControlTarget.VOLUME -> toggleVolumeMute()
             VodControlTarget.SPEED -> onShowSpeedChoices()
             VodControlTarget.AUDIO_SUB -> onShowAudioTracks()
             VodControlTarget.RETRY -> {
@@ -624,30 +610,6 @@ class VodPlayerOverlayController(
                 }
             } else {
                 scheduleAutoHide()
-                if (volumeAdjustMode && selectedTarget == VodControlTarget.VOLUME) {
-                    when (event.keyCode) {
-                        KeyEvent.KEYCODE_DPAD_LEFT,
-                        KeyEvent.KEYCODE_DPAD_DOWN -> {
-                            adjustVolume(-1)
-                            showControls()
-                            return true
-                        }
-                        KeyEvent.KEYCODE_DPAD_RIGHT,
-                        KeyEvent.KEYCODE_DPAD_UP -> {
-                            adjustVolume(1)
-                            showControls()
-                            return true
-                        }
-                        KeyEvent.KEYCODE_BACK,
-                        KeyEvent.KEYCODE_DPAD_CENTER,
-                        KeyEvent.KEYCODE_ENTER -> {
-                            volumeAdjustMode = false
-                            renderSelection()
-                            showControls()
-                            return true
-                        }
-                    }
-                }
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_VOLUME_MUTE,
                     KeyEvent.KEYCODE_MUTE -> {
@@ -656,7 +618,11 @@ class VodPlayerOverlayController(
                         return true
                     }
                     KeyEvent.KEYCODE_BACK -> {
-                        hideControls()
+                        if (isErrorVisible() || isBufferingOrConnecting()) {
+                            onOpenVodLibrary()
+                        } else {
+                            hideControls()
+                        }
                         return true
                     }
                     KeyEvent.KEYCODE_DPAD_UP -> {
