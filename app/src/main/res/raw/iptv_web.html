@@ -89,11 +89,21 @@ tr:hover td{background:#1d252a}
 .health-broken{background:#4d2020;color:#ffb4b4;border:1px solid #803333}
 .health-timeout{background:#4d3a18;color:#ffd782;border:1px solid #826229}
 .health-unknown{background:#222b31;color:#8fa3b0;border:1px solid #38434b}
-.health-bar{padding:8px 12px;border-radius:6px;background:#1a2329;border:1px solid #2e404a;color:#92d9f8;font-size:12.5px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px}
-.drag-handle{cursor:grab;color:#7e93a0;font-size:16px;user-select:none;padding:2px 6px}
+.health-bar{padding:8px 12px;border-radius:6px;background:#1a2329;border:1px solid #2e404a;color:#92d9f8;font-size:12.5px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.health-progress-track{flex:1;min-width:120px;height:6px;background:#26343d;border-radius:3px;overflow:hidden}
+.health-progress-fill{height:100%;background:linear-gradient(90deg,#18705c,#45d4ae);width:0%;transition:width .25s ease}
+.drag-handle{cursor:grab;color:#8fa6b5;font-size:16px;user-select:none;padding:4px 8px;border-radius:4px;display:inline-block}
+.drag-handle:hover{background:#26343d;color:#fff}
 .drag-handle:active{cursor:grabbing;color:#59baff}
-tr.dragging{opacity:.45;background:#1d313d}
-tr.drag-over td{border-top:2px solid #59baff!important}
+tr.row-selected td{background:#182b33}
+tr.dragging td{opacity:.42;background:#1d313d}
+tr.drag-over-top td{box-shadow:inset 0 3px 0 #59baff!important}
+tr.drag-over-bottom td{box-shadow:inset 0 -3px 0 #59baff!important}
+.order-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;margin-bottom:10px;background:#181f24;border:1px solid #38434b;border-radius:6px}
+.order-toolbar input[type=number]{width:86px;min-height:34px;padding:4px 8px;text-align:center}
+.order-toolbar button{min-height:34px;padding:5px 10px;font-size:12px}
+.selected-pill{font-size:12px;font-weight:600;color:#92d9f8;background:#1b3847;border:1px solid #2b5c74;padding:4px 10px;border-radius:12px}
+.hint-text{font-size:12px;color:#8fa3b0;margin:0 0 10px 0}
 </style></head><body>
 <header>
   <h1>TVApp IPTV</h1>
@@ -169,18 +179,24 @@ tr.drag-over td{border-top:2px solid #59baff!important}
   <div id="tabContentEditor" hidden style="grid-column:1 / -1">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
       <h2 data-label="editorTitle" style="margin:0"></h2>
-      <div class="filter-group">
+      <div class="filter-group" style="flex-wrap:wrap">
         <button type="button" class="filter-btn active" data-filter="all" data-label="filterAll"></button>
         <button type="button" class="filter-btn" data-filter="fav" data-label="filterFav"></button>
         <button type="button" class="filter-btn" data-filter="hidden" data-label="filterHidden"></button>
         <button type="button" class="filter-btn" data-filter="locked" data-label="filterLocked"></button>
         <button type="button" class="filter-btn" data-filter="working" data-label="filterWorking"></button>
         <button type="button" class="filter-btn" data-filter="broken" data-label="filterBroken"></button>
+        <button type="button" class="filter-btn" data-filter="unchecked" data-label="healthFilterUnchecked"></button>
       </div>
     </div>
 
     <div class="toolbar">
       <input type="search" id="editorSearch" placeholder="Kanal adı veya numara ara…">
+      <select id="editorSourceSelect" style="max-width:160px">
+        <option value="all" data-label="sourceAll"></option>
+        <option value="tif" data-label="sourceTif"></option>
+        <option value="iptv" data-label="sourceIptv"></option>
+      </select>
       <select id="editorCategorySelect"><option value="ALL" data-label="allCategories"></option></select>
       <select id="editorPageSize" style="max-width:120px">
         <option value="50">50 / sayfa</option>
@@ -188,6 +204,16 @@ tr.drag-over td{border-top:2px solid #59baff!important}
         <option value="250">250 / sayfa</option>
         <option value="500">500 / sayfa</option>
       </select>
+    </div>
+
+    <div class="order-toolbar">
+      <span id="edSelectedBadge" class="selected-pill">0 seçili</span>
+      <button type="button" id="edClearSelectionBtn" data-label="clearSelection" hidden></button>
+      <input type="number" id="edMoveTargetNum" min="1" placeholder="Sıra #">
+      <button type="button" id="edMoveTargetBtn" class="primary-btn" data-label="moveSelectedBtn"></button>
+      <button type="button" id="edMoveUpBtn" title="Seçili kanalları bir sıra yukarı taşı">⬆</button>
+      <button type="button" id="edMoveDownBtn" title="Seçili kanalları bir sıra aşağı taşı">⬇</button>
+      <span data-label="dragHint" style="font-size:12px;color:#8fa3b0;margin-left:auto"></span>
     </div>
 
     <div class="manifest-toolbar" id="editorBatchToolbar" style="margin-bottom:12px">
@@ -200,9 +226,13 @@ tr.drag-over td{border-top:2px solid #59baff!important}
       <button type="button" id="batchLockBtn" data-label="batchLock"></button>
       <button type="button" id="batchUnlockBtn" data-label="batchUnlock"></button>
       <button type="button" id="batchRemoveBtn" class="btn-delete" data-label="batchRemove"></button>
+      <button type="button" id="edRemoveBrokenMainBtn" class="btn-delete" data-label="removeBrokenMain"></button>
       <button type="button" id="batchDeleteCatalogBtn" class="btn-delete" data-label="batchDeleteCatalog"></button>
     </div>
-    <div id="edHealthBar" class="health-bar" hidden><span id="edHealthText"></span></div>
+    <div id="edHealthBar" class="health-bar" hidden>
+      <span id="edHealthText"></span>
+      <div class="health-progress-track"><div id="edHealthFill" class="health-progress-fill"></div></div>
+    </div>
 
     <div class="pagination">
       <button type="button" id="editorPrevPage" data-label="prevPage" disabled></button>
@@ -221,7 +251,7 @@ tr.drag-over td{border-top:2px solid #59baff!important}
             <th style="width:140px">Kategori</th>
             <th style="width:70px">Kaynak</th>
             <th style="width:120px">Durum</th>
-            <th style="width:160px;text-align:center">İşlemler</th>
+            <th style="width:225px;text-align:center">İşlemler</th>
           </tr>
         </thead>
         <tbody id="editorTableBody"></tbody>
@@ -276,7 +306,10 @@ tr.drag-over td{border-top:2px solid #59baff!important}
     <button type="button" id="selNoneBtn" data-label="removeFiltered"></button>
     <button type="button" id="selDeleteBrokenBtn" class="btn-delete" data-label="deleteBroken"></button>
   </div>
-  <div id="selHealthBar" class="health-bar" hidden><span id="selHealthText"></span></div>
+  <div id="selHealthBar" class="health-bar" hidden>
+    <span id="selHealthText"></span>
+    <div class="health-progress-track"><div id="selHealthFill" class="health-progress-fill"></div></div>
+  </div>
   <div class="pagination">
     <button type="button" id="selPrevPage" data-label="prevPage" disabled></button>
     <span id="selPageInfo">Sayfa 1 / 1</span>
@@ -305,12 +338,13 @@ let token = '', busy = false, signature = '', polling = false, currentManifest =
 let activeTab = 'sources';
 
 // Channel Selector state
-let selSourceId = null, selPage = 0, selTotal = 0, selPageSize = 100, currentSelChannels = [];
+let selSourceId = null, selPage = 0, selTotal = 0, selSelectedTotal = 0, selPageSize = 100, currentSelChannels = [];
 let selSearchDebounce = null;
-let draggedEditorKey = null;
+let draggedEditorKeys = [];
+let dragDropPosition = 'before';
 
 // Editor state
-let edPage = 0, edTotal = 0, edPageSize = 100, edFilter = 'all', edDebounce = null, edSelectedKeys = new Set(), currentEdChannels = [];
+let edPage = 0, edTotal = 0, edTotalAll = 0, edPageSize = 100, edFilter = 'all', edSourceType = 'all', edDebounce = null, edSelectedKeys = new Set(), currentEdChannels = [];
 let healthPollTimer = null;
 
 function createHealthBadge(health, detail) {
@@ -344,14 +378,38 @@ function updateHealthUi(snap) {
       .replace('%2$d', snap.total)
       .replace('%3$d', snap.working)
       .replace('%4$d', snap.broken);
+    const pct = Math.min(100, Math.round((snap.checked / Math.max(1, snap.total)) * 100));
     $('edHealthText').textContent = text;
     $('selHealthText').textContent = text;
+    $('edHealthFill').style.width = pct + '%';
+    $('selHealthFill').style.width = pct + '%';
     $('edHealthBar').hidden = false;
     $('selHealthBar').hidden = false;
   }
 }
 
-async function pollHealthStatus() {
+function patchHealthCells(results) {
+  if (!results) return;
+  const applyToTable = (tbodyId, list) => {
+    const tbody = $(tbodyId);
+    if (!tbody) return;
+    list.forEach(c => {
+      const r = results[c.key];
+      if (!r) return;
+      if (c.health === r.status && c.healthDetail === r.detail) return;
+      c.health = r.status;
+      c.healthDetail = r.detail;
+      const cell = tbody.querySelector(`td[data-health-key="${CSS.escape(c.key)}"]`);
+      if (cell) {
+        cell.replaceChildren(createHealthBadge(c.health, c.healthDetail));
+      }
+    });
+  };
+  applyToTable('selTableBody', currentSelChannels);
+  applyToTable('editorTableBody', currentEdChannels);
+}
+
+async function pollHealthStatus(initialProbe = false) {
   if (!token) return;
   try {
     const visibleKeys = $('selectChannelsDialog').open
@@ -359,22 +417,16 @@ async function pollHealthStatus() {
       : currentEdChannels.map(c => c.key);
     const snap = await request('/command', { action: 'health_check_status', keys: visibleKeys });
     updateHealthUi(snap);
-    if (snap.results) {
-      currentEdChannels.forEach(c => {
-        const r = snap.results[c.key];
-        if (r) { c.health = r.status; c.healthDetail = r.detail; }
-      });
-      currentSelChannels.forEach(c => {
-        const r = snap.results[c.key];
-        if (r) { c.health = r.status; c.healthDetail = r.detail; }
-      });
-      if ($('selectChannelsDialog').open) renderSelectionTable(currentSelChannels);
-      else if (activeTab === 'editor') renderEditorTable(currentEdChannels);
-    }
-    if (!snap.running && healthPollTimer) {
+    patchHealthCells(snap.results);
+    if (snap.running && !healthPollTimer) {
+      healthPollTimer = setInterval(() => pollHealthStatus(false), 1500);
+    } else if (!snap.running && healthPollTimer) {
       clearInterval(healthPollTimer);
       healthPollTimer = null;
-      if (activeTab === 'editor') loadEditorChannels();
+      if (!initialProbe) {
+        if ($('selectChannelsDialog').open) loadSelectionPage();
+        else if (activeTab === 'editor') loadEditorChannels();
+      }
     }
   } catch(e) {}
 }
@@ -382,10 +434,16 @@ async function pollHealthStatus() {
 async function startHealthCheck(payload) {
   try {
     const snap = await request('/command', { action: 'health_check_start', ...payload });
+    if (!snap.started) {
+      status(L.noChannelsFound || 'Kontrol edilecek uygun IPTV kanalı bulunamadı.');
+      return;
+    }
     updateHealthUi(snap);
     if (healthPollTimer) clearInterval(healthPollTimer);
     if (snap.running) {
-      healthPollTimer = setInterval(pollHealthStatus, 1500);
+      healthPollTimer = setInterval(() => pollHealthStatus(false), 1500);
+    } else {
+      await pollHealthStatus(false);
     }
   } catch(e) { status(e.message); }
 }
@@ -395,6 +453,8 @@ async function stopHealthCheck() {
     const snap = await request('/command', { action: 'health_check_stop' });
     updateHealthUi(snap);
     if (healthPollTimer) { clearInterval(healthPollTimer); healthPollTimer = null; }
+    if ($('selectChannelsDialog').open) loadSelectionPage();
+    else if (activeTab === 'editor') loadEditorChannels();
   } catch(e) { status(e.message); }
 }
 
@@ -429,6 +489,7 @@ $('pairForm').onsubmit = async e => {
     $('navTabs').hidden = false;
     $('management').hidden = false;
     await poll();
+    pollHealthStatus(true);
   } catch(e) { status(e.message); }
 };
 
@@ -807,6 +868,8 @@ async function loadSelectionPage() {
       pageSize: selPageSize
     });
     selTotal = res.total || 0;
+    selSelectedTotal = res.selectedTotal || 0;
+    if (typeof res.page === 'number') selPage = res.page;
     currentSelChannels = res.channels || [];
     renderSelectionTable(currentSelChannels);
   } catch(e) { status(e.message); }
@@ -817,7 +880,7 @@ function renderSelectionTable(channels) {
   tbody.replaceChildren();
 
   const totalPages = Math.max(1, Math.ceil(selTotal / selPageSize));
-  $('selPageInfo').textContent = `Sayfa ${selPage + 1} / ${totalPages} (Toplam ${selTotal} kanal)`;
+  $('selPageInfo').textContent = `Sayfa ${selPage + 1} / ${totalPages} (Toplam ${selTotal} · Seçili ${selSelectedTotal})`;
   $('selPrevPage').disabled = (selPage <= 0);
   $('selNextPage').disabled = (selPage >= totalPages - 1);
   $('selSelectAllPage').checked = (channels.length > 0 && channels.every(c => c.selected));
@@ -835,6 +898,7 @@ function renderSelectionTable(channels) {
 
   channels.forEach(ch => {
     const tr = document.createElement('tr');
+    if (ch.selected) tr.classList.add('row-selected');
 
     const tdCheck = document.createElement('td');
     tdCheck.style.textAlign = 'center';
@@ -852,7 +916,15 @@ function renderSelectionTable(channels) {
           selected: cb.checked
         });
         ch.selected = cb.checked;
+        tr.classList.toggle('row-selected', cb.checked);
+        selSelectedTotal = Math.max(0, selSelectedTotal + (cb.checked ? 1 : -1));
+        const totalPagesNow = Math.max(1, Math.ceil(selTotal / selPageSize));
+        $('selPageInfo').textContent = `Sayfa ${selPage + 1} / ${totalPagesNow} (Toplam ${selTotal} · Seçili ${selSelectedTotal})`;
         $('selSelectAllPage').checked = (channels.length > 0 && channels.every(c => c.selected));
+        if ($('selOnlySelected').checked && !cb.checked) {
+          loadSelectionPage();
+        }
+        poll();
       } catch(e) {
         cb.checked = !cb.checked;
         status(e.message);
@@ -871,6 +943,7 @@ function renderSelectionTable(channels) {
     tr.append(tdGroup);
 
     const tdHealth = document.createElement('td');
+    tdHealth.dataset.healthKey = ch.key;
     tdHealth.append(createHealthBadge(ch.health, ch.healthDetail));
     tr.append(tdHealth);
 
@@ -888,8 +961,8 @@ $('selSelectAllPage').onchange = async () => {
       keys: keys,
       selected: target
     });
-    currentSelChannels.forEach(c => c.selected = target);
-    renderSelectionTable(currentSelChannels);
+    await loadSelectionPage();
+    poll();
   } catch(e) {
     status(e.message);
     loadSelectionPage();
@@ -908,32 +981,40 @@ $('selCategory').onchange = () => { selPage = 0; loadSelectionPage(); };
 $('selHealthFilter').onchange = () => { selPage = 0; loadSelectionPage(); };
 $('selOnlySelected').onchange = () => { selPage = 0; loadSelectionPage(); };
 
-// Bulk selection on filtered channels
+// Bulk selection on filtered channels (including health filter & selectedOnly)
 $('selAllBtn').onclick = async () => {
-  if (!confirm('Filtrelenen tüm kanallar ana listeye eklensin mi?')) return;
+  if (!confirm(`Mevcut filtrelere uyan tüm kanallar (${selTotal} kanal) ana listeye eklensin mi?`)) return;
   try {
-    await request('/command', {
+    const res = await request('/command', {
       action: 'set_filtered_channel_selection',
       sourceId: selSourceId,
       category: $('selCategory').value,
       query: $('selSearch').value.trim(),
+      selectedOnly: $('selOnlySelected').checked,
+      healthFilter: $('selHealthFilter').value || 'all',
       selected: true
     });
-    loadSelectionPage();
+    status(`${res.count || 0} kanal ana listeye eklendi`);
+    await loadSelectionPage();
+    poll();
   } catch(e) { status(e.message); }
 };
 
 $('selNoneBtn').onclick = async () => {
-  if (!confirm('Filtrelenen tüm kanallar ana listeden kaldırılsın mı?')) return;
+  if (!confirm(`Mevcut filtrelere uyan tüm kanallar (${selTotal} kanal) ana listeden kaldırılsın mı?`)) return;
   try {
-    await request('/command', {
+    const res = await request('/command', {
       action: 'set_filtered_channel_selection',
       sourceId: selSourceId,
       category: $('selCategory').value,
       query: $('selSearch').value.trim(),
+      selectedOnly: $('selOnlySelected').checked,
+      healthFilter: $('selHealthFilter').value || 'all',
       selected: false
     });
-    loadSelectionPage();
+    status(`${res.count || 0} kanal ana listeden kaldırıldı`);
+    await loadSelectionPage();
+    poll();
   } catch(e) { status(e.message); }
 };
 
@@ -958,9 +1039,21 @@ async function loadEditorCategories() {
   } catch(e) {}
 }
 
+function updateEditorSelectionUi() {
+  const count = edSelectedKeys.size;
+  const label = (L.selectedCount || '%1$d seçili').replace('%1$d', count);
+  $('edSelectedBadge').textContent = label;
+  $('edClearSelectionBtn').hidden = (count === 0);
+  $('edMoveTargetBtn').disabled = (count === 0);
+  $('edMoveUpBtn').disabled = (count === 0);
+  $('edMoveDownBtn').disabled = (count === 0);
+  $('editorSelectAllPage').checked = (currentEdChannels.length > 0 && currentEdChannels.every(c => edSelectedKeys.has(c.key)));
+}
+
 async function loadEditorChannels() {
   const q = $('editorSearch').value.trim();
   const cat = $('editorCategorySelect').value;
+  edSourceType = $('editorSourceSelect').value || 'all';
   edPageSize = parseInt($('editorPageSize').value, 10) || 100;
 
   try {
@@ -969,10 +1062,14 @@ async function loadEditorChannels() {
       category: cat,
       query: q,
       filter: edFilter,
+      sourceType: edSourceType,
       page: edPage,
       pageSize: edPageSize
     });
     edTotal = res.total || 0;
+    edTotalAll = res.totalAll || edTotal;
+    if (typeof res.page === 'number') edPage = res.page;
+    $('edMoveTargetNum').max = Math.max(1, edTotalAll);
     currentEdChannels = res.channels || [];
     renderEditorTable(currentEdChannels);
   } catch(e) { status(e.message); }
@@ -986,7 +1083,7 @@ function renderEditorTable(channels) {
   $('editorPageInfo').textContent = `Sayfa ${edPage + 1} / ${totalPages} (Toplam ${edTotal} kanal)`;
   $('editorPrevPage').disabled = (edPage <= 0);
   $('editorNextPage').disabled = (edPage >= totalPages - 1);
-  $('editorSelectAllPage').checked = (channels.length > 0 && channels.every(c => edSelectedKeys.has(c.key)));
+  updateEditorSelectionUi();
 
   if (!channels.length) {
     const tr = document.createElement('tr');
@@ -999,35 +1096,64 @@ function renderEditorTable(channels) {
     return;
   }
 
+  const clearDragClasses = () => {
+    tbody.querySelectorAll('tr').forEach(r => r.classList.remove('dragging', 'drag-over-top', 'drag-over-bottom'));
+  };
+
   channels.forEach(ch => {
     const tr = document.createElement('tr');
-    tr.draggable = true;
+    tr.draggable = false;
     tr.dataset.key = ch.key;
+    if (edSelectedKeys.has(ch.key)) tr.classList.add('row-selected');
+
     tr.ondragstart = e => {
-      draggedEditorKey = ch.key;
-      tr.classList.add('dragging');
-      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+      draggedEditorKeys = edSelectedKeys.has(ch.key) ? Array.from(edSelectedKeys) : [ch.key];
+      draggedEditorKeys.forEach(k => {
+        const row = tbody.querySelector(`tr[data-key="${CSS.escape(k)}"]`);
+        if (row) row.classList.add('dragging');
+      });
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', draggedEditorKeys.join(','));
+      }
     };
     tr.ondragend = () => {
-      draggedEditorKey = null;
-      tbody.querySelectorAll('tr').forEach(r => r.classList.remove('dragging', 'drag-over'));
+      tr.draggable = false;
+      draggedEditorKeys = [];
+      clearDragClasses();
     };
     tr.ondragover = e => {
-      if (!draggedEditorKey || draggedEditorKey === ch.key) return;
+      if (!draggedEditorKeys.length || draggedEditorKeys.includes(ch.key)) return;
       e.preventDefault();
-      tr.classList.add('drag-over');
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      const rect = tr.getBoundingClientRect();
+      const isAfter = (e.clientY - rect.top) > (rect.height / 2);
+      dragDropPosition = isAfter ? 'after' : 'before';
+      tr.classList.toggle('drag-over-top', !isAfter);
+      tr.classList.toggle('drag-over-bottom', isAfter);
     };
-    tr.ondragleave = () => tr.classList.remove('drag-over');
+    tr.ondragleave = () => {
+      tr.classList.remove('drag-over-top', 'drag-over-bottom');
+    };
     tr.ondrop = async e => {
       e.preventDefault();
-      tr.classList.remove('drag-over');
-      if (!draggedEditorKey || draggedEditorKey === ch.key) return;
-      const fromKey = draggedEditorKey;
-      draggedEditorKey = null;
+      tr.classList.remove('drag-over-top', 'drag-over-bottom');
+      if (!draggedEditorKeys.length || draggedEditorKeys.includes(ch.key)) return;
+      const keysToMove = draggedEditorKeys.slice();
+      const position = dragDropPosition;
+      draggedEditorKeys = [];
+      clearDragClasses();
       try {
-        await request('/command', { action: 'editor_reorder', fromKey: fromKey, toKey: ch.key });
-        status(L.orderSaved || 'Sıralama kaydedildi');
-        loadEditorChannels();
+        const res = await request('/command', {
+          action: 'editor_reorder',
+          keys: keysToMove,
+          toKey: ch.key,
+          position: position
+        });
+        if (res.success) {
+          status(L.orderSaved || 'Sıralama kaydedildi');
+          await loadEditorChannels();
+        }
       } catch(err) { status(err.message); }
     };
 
@@ -1036,7 +1162,10 @@ function renderEditorTable(channels) {
     const handle = document.createElement('span');
     handle.className = 'drag-handle';
     handle.textContent = '☰';
-    handle.title = 'Sıralamak için sürükleyin';
+    handle.title = L.dragHint || 'Sıralamak için tutup sürükleyin';
+    handle.onpointerdown = () => { tr.draggable = true; };
+    handle.onpointerup = () => { tr.draggable = false; };
+    handle.onpointerleave = () => { if (!draggedEditorKeys.length) tr.draggable = false; };
     tdDrag.append(handle);
     tr.append(tdDrag);
 
@@ -1052,25 +1181,38 @@ function renderEditorTable(channels) {
     cb.onchange = () => {
       if (cb.checked) edSelectedKeys.add(ch.key);
       else edSelectedKeys.delete(ch.key);
-      $('editorSelectAllPage').checked = (channels.length > 0 && channels.every(c => edSelectedKeys.has(c.key)));
+      tr.classList.toggle('row-selected', cb.checked);
+      updateEditorSelectionUi();
     };
     tdCheck.append(cb);
     tr.append(tdCheck);
 
-    // Number edit
+    // Number edit — moves channel to target position just like TV ChannelEditorActivity
     const tdNum = document.createElement('td');
     const numInput = document.createElement('input');
     numInput.type = 'number';
+    numInput.min = '1';
+    numInput.max = String(Math.max(1, edTotalAll));
     numInput.className = 'table-input num-input';
-    numInput.value = ch.customNumber > 0 ? ch.customNumber : ch.number;
-    numInput.title = 'Numarayı değiştirmek için düzenleyin';
+    numInput.value = ch.number;
+    numInput.title = L.moveToNumber || 'Hedef sıra numarasına taşımak için düzenleyin';
     numInput.onchange = async () => {
       const val = parseInt(numInput.value, 10);
-      if (val > 0) {
-        try {
-          await request('/command', { action: 'editor_update_channel', key: ch.key, customNumber: val });
-          status(L.savedToast || 'Kaydedildi');
-        } catch(e) { status(e.message); }
+      if (isNaN(val) || val < 1 || String(val) === String(ch.number)) {
+        numInput.value = ch.number;
+        return;
+      }
+      try {
+        await request('/command', {
+          action: 'editor_move_to_number',
+          keys: [ch.key],
+          targetNumber: val
+        });
+        status(L.orderSaved || 'Sıralama kaydedildi');
+        await loadEditorChannels();
+      } catch(e) {
+        numInput.value = ch.number;
+        status(e.message);
       }
     };
     tdNum.append(numInput);
@@ -1081,15 +1223,21 @@ function renderEditorTable(channels) {
     const nameInput = document.createElement('input');
     nameInput.type = 'text';
     nameInput.className = 'table-input';
-    nameInput.value = ch.customName || ch.name;
+    nameInput.value = ch.name;
     nameInput.title = 'Kanal adını düzenleyin';
     nameInput.onchange = async () => {
       const val = nameInput.value.trim();
       if (val) {
         try {
           await request('/command', { action: 'editor_update_channel', key: ch.key, customName: val });
+          ch.name = val;
           status(L.savedToast || 'Kaydedildi');
-        } catch(e) { status(e.message); }
+        } catch(e) {
+          nameInput.value = ch.name;
+          status(e.message);
+        }
+      } else {
+        nameInput.value = ch.name;
       }
     };
     tdName.append(nameInput);
@@ -1111,7 +1259,15 @@ function renderEditorTable(channels) {
 
     // Health status
     const tdHealth = document.createElement('td');
-    tdHealth.append(createHealthBadge(ch.health, ch.healthDetail));
+    tdHealth.dataset.healthKey = ch.key;
+    if (ch.isIptv) {
+      tdHealth.append(createHealthBadge(ch.health, ch.healthDetail));
+    } else {
+      const na = document.createElement('span');
+      na.className = 'health-badge health-unknown';
+      na.textContent = 'TV';
+      tdHealth.append(na);
+    }
     tr.append(tdHealth);
 
     // Actions
@@ -1119,7 +1275,32 @@ function renderEditorTable(channels) {
     tdActions.style.textAlign = 'center';
     const actWrap = document.createElement('div');
     actWrap.style.display = 'inline-flex';
-    actWrap.style.gap = '6px';
+    actWrap.style.gap = '4px';
+
+    // Quick up/down move (same as ChannelEditorActivity moveChannel)
+    const upBtn = document.createElement('button');
+    upBtn.className = 'btn-icon';
+    upBtn.textContent = '⬆';
+    upBtn.title = 'Bir sıra yukarı taşı';
+    upBtn.onclick = async () => {
+      try {
+        const res = await request('/command', { action: 'editor_move_step', keys: [ch.key], offset: -1 });
+        if (res.success) { status(L.orderSaved || 'Sıralama kaydedildi'); await loadEditorChannels(); }
+      } catch(e) { status(e.message); }
+    };
+    actWrap.append(upBtn);
+
+    const downBtn = document.createElement('button');
+    downBtn.className = 'btn-icon';
+    downBtn.textContent = '⬇';
+    downBtn.title = 'Bir sıra aşağı taşı';
+    downBtn.onclick = async () => {
+      try {
+        const res = await request('/command', { action: 'editor_move_step', keys: [ch.key], offset: 1 });
+        if (res.success) { status(L.orderSaved || 'Sıralama kaydedildi'); await loadEditorChannels(); }
+      } catch(e) { status(e.message); }
+    };
+    actWrap.append(downBtn);
 
     // Favorite toggle
     const favBtn = document.createElement('button');
@@ -1132,6 +1313,7 @@ function renderEditorTable(channels) {
         await request('/command', { action: 'editor_update_channel', key: ch.key, favorite: next });
         ch.favorite = next;
         favBtn.classList.toggle('active-star', next);
+        if (edFilter === 'fav') await loadEditorChannels();
       } catch(e) { status(e.message); }
     };
     actWrap.append(favBtn);
@@ -1148,6 +1330,7 @@ function renderEditorTable(channels) {
         ch.hidden = next;
         hideBtn.textContent = next ? '🙈' : '👁️';
         hideBtn.classList.toggle('active-eye', next);
+        if (edFilter === 'hidden') await loadEditorChannels();
       } catch(e) { status(e.message); }
     };
     actWrap.append(hideBtn);
@@ -1164,6 +1347,7 @@ function renderEditorTable(channels) {
         ch.locked = next;
         lockBtn.textContent = next ? '🔒' : '🔓';
         lockBtn.classList.toggle('active-lock', next);
+        if (edFilter === 'locked') await loadEditorChannels();
       } catch(e) { status(e.message); }
     };
     actWrap.append(lockBtn);
@@ -1178,7 +1362,10 @@ function renderEditorTable(channels) {
         if (!confirm(`'${ch.name}' ana kanal listesinden çıkarılsın mı?`)) return;
         try {
           await request('/command', { action: 'editor_update_channel', key: ch.key, removeFromMain: true });
-          tr.remove();
+          edSelectedKeys.delete(ch.key);
+          status(L.savedToast || 'Kaydedildi');
+          await loadEditorChannels();
+          poll();
         } catch(e) { status(e.message); }
       };
       actWrap.append(remBtn);
@@ -1197,8 +1384,65 @@ $('editorSearch').oninput = () => {
   clearTimeout(edDebounce);
   edDebounce = setTimeout(() => { edPage = 0; loadEditorChannels(); }, 300);
 };
+$('editorSourceSelect').onchange = () => { edPage = 0; edSelectedKeys.clear(); loadEditorChannels(); };
 $('editorCategorySelect').onchange = () => { edPage = 0; edSelectedKeys.clear(); loadEditorChannels(); };
 $('editorPageSize').onchange = () => { edPage = 0; edSelectedKeys.clear(); loadEditorChannels(); };
+
+$('edClearSelectionBtn').onclick = () => {
+  edSelectedKeys.clear();
+  renderEditorTable(currentEdChannels);
+};
+
+$('edMoveTargetNum').onkeydown = e => {
+  if (e.key === 'Enter') { e.preventDefault(); $('edMoveTargetBtn').click(); }
+};
+$('edMoveTargetBtn').onclick = async () => {
+  if (!edSelectedKeys.size) return;
+  const targetNum = parseInt($('edMoveTargetNum').value, 10);
+  if (isNaN(targetNum) || targetNum < 1) {
+    alert('Lütfen geçerli bir hedef sıra numarası girin (1 veya üzeri).');
+    return;
+  }
+  try {
+    await request('/command', {
+      action: 'editor_move_to_number',
+      keys: Array.from(edSelectedKeys),
+      targetNumber: targetNum
+    });
+    status(L.orderSaved || 'Sıralama kaydedildi');
+    await loadEditorChannels();
+  } catch(e) { status(e.message); }
+};
+
+$('edMoveUpBtn').onclick = async () => {
+  if (!edSelectedKeys.size) return;
+  try {
+    const res = await request('/command', {
+      action: 'editor_move_step',
+      keys: Array.from(edSelectedKeys),
+      offset: -1
+    });
+    if (res.success) {
+      status(L.orderSaved || 'Sıralama kaydedildi');
+      await loadEditorChannels();
+    }
+  } catch(e) { status(e.message); }
+};
+
+$('edMoveDownBtn').onclick = async () => {
+  if (!edSelectedKeys.size) return;
+  try {
+    const res = await request('/command', {
+      action: 'editor_move_step',
+      keys: Array.from(edSelectedKeys),
+      offset: 1
+    });
+    if (res.success) {
+      status(L.orderSaved || 'Sıralama kaydedildi');
+      await loadEditorChannels();
+    }
+  } catch(e) { status(e.message); }
+};
 
 $('editorSelectAllPage').onchange = () => {
   const target = $('editorSelectAllPage').checked;
@@ -1216,13 +1460,15 @@ async function batchEditorAction(payload, confirmMsg) {
   }
   if (confirmMsg && !confirm(confirmMsg.replace('%d', edSelectedKeys.size))) return;
   try {
-    await request('/command', {
+    const res = await request('/command', {
       action: 'editor_batch_update',
       keys: Array.from(edSelectedKeys),
       ...payload
     });
     edSelectedKeys.clear();
-    loadEditorChannels();
+    status(`${res.count || 0} kanal güncellendi`);
+    await loadEditorChannels();
+    if (payload.removeFromMain) poll();
   } catch(e) { status(e.message); }
 }
 
@@ -1232,7 +1478,25 @@ $('batchHideBtn').onclick = () => batchEditorAction({ hidden: true }, '%d kanal 
 $('batchUnhideBtn').onclick = () => batchEditorAction({ hidden: false }, '%d kanalın gizliliği kaldırılsın mı?');
 $('batchLockBtn').onclick = () => batchEditorAction({ locked: true }, '%d kanal kilitlensin mi?');
 $('batchUnlockBtn').onclick = () => batchEditorAction({ locked: false }, '%d kanalın kilidi açılsın mı?');
-$('batchRemoveBtn').onclick = () => batchEditorAction({ removeFromMain: true }, '%d IPTV kanalı ana listeden çıkarılsın mı?');
+$('batchRemoveBtn').onclick = () => batchEditorAction({ removeFromMain: true }, '%d kanal içindeki IPTV kanalları ana listeden çıkarılsın mı?');
+
+$('edRemoveBrokenMainBtn').onclick = async () => {
+  if (!confirm('Filtrelenen çalışmayan (kırık/zaman aşımı) IPTV kanalları ana listeden çıkarılsın mı? (Katalogda kalır)')) return;
+  try {
+    const res = await request('/command', {
+      action: 'editor_batch_update',
+      removeFromMain: true,
+      onlyBroken: true,
+      category: $('editorCategorySelect').value,
+      query: $('editorSearch').value.trim()
+    });
+    status(`${res.count || 0} çalışmayan kanal ana listeden çıkarıldı`);
+    edSelectedKeys.clear();
+    await loadEditorChannels();
+    poll();
+  } catch(e) { status(e.message); }
+};
+
 $('batchDeleteCatalogBtn').onclick = async () => {
   if (!edSelectedKeys.size) {
     alert('Lütfen önce işlem yapılacak kanalları seçin.');
@@ -1240,14 +1504,15 @@ $('batchDeleteCatalogBtn').onclick = async () => {
   }
   if (!confirm(`${edSelectedKeys.size} kanal katalogdan kalıcı olarak silinsin mi?`)) return;
   try {
-    await request('/command', { action: 'delete_catalog_channels', keys: Array.from(edSelectedKeys) });
+    const res = await request('/command', { action: 'delete_catalog_channels', keys: Array.from(edSelectedKeys) });
+    status(`${res.deleted || 0} kanal silindi`);
     edSelectedKeys.clear();
-    loadEditorChannels();
+    await loadEditorChannels();
     poll();
   } catch(e) { status(e.message); }
 };
 $('selDeleteBrokenBtn').onclick = async () => {
-  if (!confirm('Bu kaynakta çalışmayan (kırık/zaman aşımı) tüm kanallar katalogdan kalıcı olarak silinsin mi?')) return;
+  if (!confirm('Bu kaynakta filtrelenen çalışmayan (kırık/zaman aşımı) tüm kanallar katalogdan kalıcı olarak silinsin mi?')) return;
   try {
     const res = await request('/command', {
       action: 'delete_catalog_channels',
@@ -1259,7 +1524,7 @@ $('selDeleteBrokenBtn').onclick = async () => {
     });
     status(`${res.deleted || 0} kanal silindi`);
     selPage = 0;
-    loadSelectionPage();
+    await loadSelectionPage();
     poll();
   } catch(e) { status(e.message); }
 };
@@ -1269,9 +1534,9 @@ $('edHealthCheckBtn').onclick = () => {
     startHealthCheck({ keys: selected });
   } else {
     startHealthCheck({
-      keys: currentEdChannels.filter(c => c.isIptv).map(c => c.key),
       category: $('editorCategorySelect').value,
-      query: $('editorSearch').value.trim()
+      query: $('editorSearch').value.trim(),
+      filter: edFilter
     });
   }
 };
@@ -1282,7 +1547,7 @@ $('selHealthCheckBtn').onclick = () => {
     category: $('selCategory').value,
     query: $('selSearch').value.trim(),
     selectedOnly: $('selOnlySelected').checked,
-    keys: currentSelChannels.map(c => c.key)
+    healthFilter: $('selHealthFilter').value || 'all'
   });
 };
 $('selHealthStopBtn').onclick = stopHealthCheck;

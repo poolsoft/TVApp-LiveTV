@@ -1085,4 +1085,13 @@
     <string name="filter_hide_locked">Ebeveyn kilitli kanalları gizle</string>
     <string name="filter_open_button">Filtreler…</string>
     <string name="filter_active_badge">Filtreli</string>
+    <string name="web_source_all">Tüm Kaynaklar</string>
+    <string name="web_source_tif">Uydu / TV</string>
+    <string name="web_source_iptv">IPTV</string>
+    <string name="web_move_to_number">Hedef sıra numarasına taşımak için düzenleyin</string>
+    <string name="web_move_selected_btn">Sıraya Taşı</string>
+    <string name="web_remove_broken_main">✕ Çalışmayanları Çıkar</string>
+    <string name="web_selected_count">%1$d seçili</string>
+    <string name="web_clear_selection">Seçimi Temizle</string>
+    <string name="web_drag_hint">☰ tutamacından sürükleyin veya sıra numarası yazın (çoklu seçim blok taşınır)</string>
 </resources>

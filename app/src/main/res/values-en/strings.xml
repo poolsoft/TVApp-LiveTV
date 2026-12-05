@@ -1085,4 +1085,13 @@
     <string name="filter_hide_locked">Hide locked channels</string>
     <string name="filter_open_button">Filters…</string>
     <string name="filter_active_badge">Filtered</string>
+    <string name="web_source_all">All Sources</string>
+    <string name="web_source_tif">Satellite / TV</string>
+    <string name="web_source_iptv">IPTV</string>
+    <string name="web_move_to_number">Edit to move channel to target number</string>
+    <string name="web_move_selected_btn">Move to #</string>
+    <string name="web_remove_broken_main">✕ Remove Broken</string>
+    <string name="web_selected_count">%1$d selected</string>
+    <string name="web_clear_selection">Clear Selection</string>
+    <string name="web_drag_hint">Drag ☰ handle or edit number (multi-selection moves as a block)</string>
 </resources>
