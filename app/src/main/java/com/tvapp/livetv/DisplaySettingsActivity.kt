@@ -49,6 +49,8 @@ import com.tvapp.livetv.settings.IptvPlaybackPreferencesStore
 import com.tvapp.livetv.settings.NightlyRefreshPreferences
 import com.tvapp.livetv.settings.NightlyRefreshPreferencesStore
 import com.tvapp.livetv.settings.SleepTimerStore
+import com.tvapp.livetv.settings.SpeedDialMap
+import com.tvapp.livetv.settings.SpeedDialPreferencesStore
 import com.tvapp.livetv.settings.LogoCachePreferences
 import com.tvapp.livetv.settings.LogoCachePreferencesStore
 import com.tvapp.livetv.settings.ExternalPlayerPreference
@@ -100,6 +102,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
     private lateinit var experienceModeStore: ExperienceModePreferencesStore
     private lateinit var multiViewPreferencesStore: MultiViewPreferencesStore
     private lateinit var webAdminStore: WebAdminPreferencesStore
+    private val speedDialStore by lazy { SpeedDialPreferencesStore(this) }
     private lateinit var debugLogStore: DebugLogStore
     private var current = DisplayPreferences()
     private var changed = false
@@ -562,6 +565,13 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                 focusDelays.map(::millisecondsLabel),
                 focusDelayIndex,
             ) { index -> update { copy(channelFocusTuneDelayMillis = focusDelays[index]) } }
+        }
+        action(
+            R.string.speed_dial_title,
+            "${speedDialStore.allEntries().size}/10",
+            R.string.settings_desc_speed_dial,
+        ) {
+            showSpeedDialOverviewDialog()
         }
         section(R.string.playback_settings)
         toggle(R.string.black_screen_while_tuning, current.blackScreenWhileTuning, R.string.settings_desc_black_screen) {
@@ -1791,6 +1801,32 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         content.post {
             paletKartlari[secilenPalet]?.requestFocus()
         }
+    }
+
+    private fun showSpeedDialOverviewDialog() {
+        val digits = SpeedDialMap.SLOT_ORDER
+        val labels = digits.map { digit ->
+            val entry = speedDialStore.entryFor(digit)
+            val name = entry?.displayName ?: getString(R.string.speed_dial_slot_empty)
+            "[$digit] · $name"
+        }.toTypedArray()
+        AlertDialog.Builder(this, R.style.Theme_TVApp_Dialog)
+            .setTitle(R.string.speed_dial_title)
+            .setItems(labels) { _, index ->
+                val digit = digits[index]
+                if (speedDialStore.entryFor(digit) != null) {
+                    speedDialStore.clear(digit)
+                    Toast.makeText(
+                        this,
+                        getString(R.string.speed_dial_removed, digit),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    showPage(SettingsPage.CHANNELS, moveFocusToTab = false)
+                    showSpeedDialOverviewDialog()
+                }
+            }
+            .setNegativeButton(R.string.close, null)
+            .show()
     }
 
     private fun showWebAdminPasswordDialog() {

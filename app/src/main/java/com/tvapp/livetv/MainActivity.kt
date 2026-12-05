@@ -120,6 +120,8 @@ import com.tvapp.livetv.settings.InfoBarPosition
 import com.tvapp.livetv.settings.IptvPlaybackPreferences
 import com.tvapp.livetv.settings.IptvPlaybackPreferencesStore
 import com.tvapp.livetv.settings.SleepTimerStore
+import com.tvapp.livetv.settings.SpeedDialMap
+import com.tvapp.livetv.settings.SpeedDialPreferencesStore
 import com.tvapp.livetv.settings.ParentalControlStore
 import com.tvapp.livetv.settings.ExternalPlayerPreferencesStore
 import com.tvapp.livetv.settings.ExperienceModePreferencesStore
@@ -336,6 +338,7 @@ class MainActivity : TvRemoteActivity() {
     private var normalListFilterOptions = NormalListFilterOptions()
     private var channelPanelExpanded = false
     private lateinit var channelZapper: ChannelZapper
+    private val speedDialStore by lazy { SpeedDialPreferencesStore(this) }
     private lateinit var trackSelectionHelper: TrackSelectionHelper
     private lateinit var tvOverlayLayoutHelper: TvOverlayLayoutHelper
     private var numberInput: String
@@ -4774,6 +4777,13 @@ class MainActivity : TvRemoteActivity() {
                 repository.setFavorite(channel, !favorite)
             }
         }
+        val assignedDigit = speedDialStore.digitFor(channel.sourceKey)
+        action(
+            if (assignedDigit != null) getString(R.string.speed_dial_manage_assigned, assignedDigit)
+            else getString(R.string.speed_dial_assign_action),
+        ) {
+            showSpeedDialPickerDialog(channel, assignedDigit)
+        }
         if (channel.source == LiveChannel.Source.IPTV) {
             if (channel.iptvContentType.equals("LIVE", true)) {
                 action(getString(R.string.iptv_live_connection_method)) { showLiveConnectionMethod(channel) }
@@ -6497,6 +6507,80 @@ class MainActivity : TvRemoteActivity() {
         binding.recentChannelsContainer.removeAllViews()
     }
 
+    private fun handleSpeedDialLongPress(digit: Int) {
+        val entry = speedDialStore.entryFor(digit)
+        if (entry != null) {
+            val target = channels.firstOrNull { it.sourceKey == entry.sourceKey }
+                ?: panelChannels().firstOrNull { it.sourceKey == entry.sourceKey }
+            if (target != null) {
+                hideChannelPanel()
+                selectChannel(target)
+                Toast.makeText(
+                    this,
+                    getString(R.string.speed_dial_tuned, digit, target.displayName),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                Toast.makeText(
+                    this,
+                    getString(R.string.speed_dial_channel_missing, digit, entry.displayName),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            return
+        }
+        val active = currentChannel
+        if (active == null) {
+            Toast.makeText(this, getString(R.string.speed_dial_empty, digit), Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this, R.style.Theme_TVApp_Dialog)
+            .setTitle(R.string.speed_dial_title)
+            .setMessage(getString(R.string.speed_dial_empty_assign_prompt, digit, active.displayName))
+            .setPositiveButton(R.string.speed_dial_assign_btn) { _, _ ->
+                speedDialStore.assign(digit, active.sourceKey, active.displayName)
+                Toast.makeText(
+                    this,
+                    getString(R.string.speed_dial_assigned, digit, active.displayName),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            .setNegativeButton(R.string.close, null)
+            .show()
+    }
+
+    private fun showSpeedDialPickerDialog(channel: LiveChannel, currentDigit: Int?) {
+        val digits = SpeedDialMap.SLOT_ORDER
+        val labels = digits.map { digit ->
+            val mevcut = speedDialStore.entryFor(digit)
+            val ad = mevcut?.displayName ?: getString(R.string.speed_dial_slot_empty)
+            "[$digit] · $ad"
+        }.toTypedArray()
+        val builder = AlertDialog.Builder(this, R.style.Theme_TVApp_Dialog)
+            .setTitle(R.string.speed_dial_title)
+            .setItems(labels) { _, index ->
+                val digit = digits[index]
+                speedDialStore.assign(digit, channel.sourceKey, channel.displayName)
+                Toast.makeText(
+                    this,
+                    getString(R.string.speed_dial_assigned, digit, channel.displayName),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            .setNegativeButton(R.string.close, null)
+        if (currentDigit != null) {
+            builder.setNeutralButton(R.string.speed_dial_remove_action) { _, _ ->
+                speedDialStore.clear(currentDigit)
+                Toast.makeText(
+                    this,
+                    getString(R.string.speed_dial_removed, currentDigit),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+        builder.show()
+    }
+
     private fun createRemoteInputEnv(): RemoteInputEnv = object : RemoteInputEnv {
         override fun isVodPlaybackActive(): Boolean = this@MainActivity.isVodPlaybackActive()
         override fun handleVodPlayerOverlay(event: KeyEvent): Boolean =
@@ -6619,6 +6703,7 @@ class MainActivity : TvRemoteActivity() {
             currentChannel?.let(::showInfoBarForChannel) ?: showInfoBar()
         }
         override fun appendChannelDigit(digit: Int) = this@MainActivity.appendChannelDigit(digit)
+        override fun onSpeedDialLongPress(digit: Int) = this@MainActivity.handleSpeedDialLongPress(digit)
         override fun dismissStatusDialog() = this@MainActivity.dismissStatusDialog()
         override fun hideRecentChannels() = this@MainActivity.hideRecentChannels()
         override fun openVodLibrary() = this@MainActivity.openVodLibrary()

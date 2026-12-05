@@ -27,6 +27,7 @@ class RemoteInputRouter(
     val okKeyGate by lazy { newGate() }
     val greenKeyGate by lazy { newGate() }
     val yellowKeyGate by lazy { newGate() }
+    val digitKeyGate by lazy { newGate() }
     private val repeatThrottle = RemoteInputRules.RepeatNavigationThrottle()
 
     /** Tum tus kapilarini iptal eder (kapanis veya panel kapatma aninda). */
@@ -37,6 +38,7 @@ class RemoteInputRouter(
         okKeyGate.cancel()
         greenKeyGate.cancel()
         yellowKeyGate.cancel()
+        digitKeyGate.cancel()
     }
 
     /**
@@ -331,6 +333,20 @@ class RemoteInputRouter(
             repeatThrottle.reset(event.keyCode)
         }
 
+        val digit = RemoteInputRules.digitFromKey(event.keyCode)
+        if (digit != null) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                digitKeyGate.onDown(
+                    digit,
+                    onLongPress = { env.onSpeedDialLongPress(it) },
+                    onShortPress = { env.appendChannelDigit(it) },
+                )
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                digitKeyGate.onUp()
+            }
+            return true
+        }
+
         if (event.action == KeyEvent.ACTION_DOWN) {
             // Gezinme tuslarinda basili tutarak kaydirmaya kontrollu hizda izin ver,
             // kuyrukta birikmis bayat tekrar olaylarini ve aksiyon tus tekrarlarini yut.
@@ -458,11 +474,7 @@ class RemoteInputRouter(
                     }
                 }
                 KeyEvent.KEYCODE_MENU -> env.toggleChannelPanel()
-                else -> {
-                    val digit = RemoteInputRules.digitFromKey(event.keyCode)
-                        ?: return fallbackSuper(event)
-                    env.appendChannelDigit(digit)
-                }
+                else -> return fallbackSuper(event)
             }
             return true
         }
@@ -536,6 +548,7 @@ interface RemoteInputEnv {
     fun isInfoBarVisible(): Boolean
     fun showInfoBarOrChannel()
     fun appendChannelDigit(digit: Int)
+    fun onSpeedDialLongPress(digit: Int)
     fun dismissStatusDialog()
     fun hideRecentChannels()
     fun openVodLibrary()
