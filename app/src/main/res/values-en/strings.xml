@@ -1099,4 +1099,12 @@
     <string name="web_delete_single">Delete from Catalog</string>
     <string name="web_playing_on_tv">Playing on TV: %1$s</string>
     <string name="web_source_auto_enabled">Source automatically enabled</string>
+    <string name="settings_section_theme_and_color">Theme and Color</string>
+    <string name="settings_section_channel_list_appearance">Channel List Appearance</string>
+    <string name="settings_section_navigation_shortcuts">Navigation and Shortcuts</string>
+    <string name="settings_section_logo_cache">Logo Cache</string>
+    <string name="settings_section_web_admin">Web Administration</string>
+    <string name="settings_section_iptv_vod_playback">IPTV and VOD Playback</string>
+    <string name="settings_section_subtitles">Subtitles</string>
+    <string name="settings_section_timer_startup">Timer and Startup</string>
 </resources>

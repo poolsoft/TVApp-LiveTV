@@ -443,10 +443,9 @@ class DisplaySettingsActivity : TvRemoteActivity() {
     }
 
     private fun buildAppearanceSettings() {
-        section(R.string.color_palette)
+        section(R.string.settings_section_theme_and_color)
         renkPaletiSecici()
         if (!BuildConfig.MOBILE_UI_ENABLED) {
-            section(R.string.osd_theme)
             choice(
                 R.string.osd_theme,
                 listOf(getString(R.string.osd_theme_default), getString(R.string.osd_theme_glass),
@@ -454,20 +453,6 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                 current.osdTheme.ordinal,
                 R.string.settings_desc_osd_theme,
             ) { index -> update { copy(osdTheme = com.tvapp.livetv.settings.OsdTheme.entries[index]) } }
-        }
-        section(R.string.language_settings)
-        val languages = AppLanguage.entries
-        choice(
-            R.string.app_language,
-            languages.map { languageLabel(it) },
-            languages.indexOf(languageStore.load()).coerceAtLeast(0),
-        ) { index ->
-            val language = languages[index]
-            languageStore.save(language)
-            markChanged()
-            AppCompatDelegate.setApplicationLocales(
-                LocaleListCompat.forLanguageTags(language.languageTag),
-            )
         }
 
         section(R.string.info_bar_content)
@@ -493,10 +478,25 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         toggle(R.string.playback_diagnostics, current.showDiagnosticsOverlay) {
             update { copy(showDiagnosticsOverlay = it) }
         }
+
+        section(R.string.language_settings)
+        val languages = AppLanguage.entries
+        choice(
+            R.string.app_language,
+            languages.map { languageLabel(it) },
+            languages.indexOf(languageStore.load()).coerceAtLeast(0),
+        ) { index ->
+            val language = languages[index]
+            languageStore.save(language)
+            markChanged()
+            AppCompatDelegate.setApplicationLocales(
+                LocaleListCompat.forLanguageTags(language.languageTag),
+            )
+        }
     }
 
     private fun buildChannelSettings() {
-        section(R.string.channel_list)
+        section(R.string.settings_section_channel_list_appearance)
         choice(
             R.string.channel_panel_position,
             listOf(getString(R.string.left), getString(R.string.right)),
@@ -513,6 +513,46 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         toggle(R.string.show_channel_logo, current.showChannelLogo) {
             update { copy(showChannelLogo = it) }
         }
+        toggle(R.string.show_channel_program, current.showChannelProgram) {
+            update { copy(showChannelProgram = it) }
+        }
+        toggle(R.string.show_channel_progress, current.showChannelProgress) {
+            update { copy(showChannelProgress = it) }
+        }
+        toggle(R.string.show_channel_source_badge, current.showChannelSourceBadge) {
+            update { copy(showChannelSourceBadge = it) }
+        }
+
+        section(R.string.settings_section_navigation_shortcuts)
+        toggle(R.string.channel_alphabet_navigation, current.channelAlphabetNavigation) {
+            update { copy(channelAlphabetNavigation = it) }
+        }
+        if (!BuildConfig.MOBILE_UI_ENABLED) {
+            toggle(R.string.channel_focus_auto_tune, current.channelFocusAutoTune, R.string.settings_desc_auto_tune) {
+                update { copy(channelFocusAutoTune = it) }
+            }
+            val focusDelays = listOf(500, 1_000, 1_500, 2_000, 3_000, 5_000)
+            val focusDelayIndex = focusDelays.indices.minByOrNull {
+                abs(focusDelays[it] - current.channelFocusTuneDelayMillis)
+            } ?: 2
+            choice(
+                R.string.channel_focus_tune_delay,
+                focusDelays.map(::millisecondsLabel),
+                focusDelayIndex,
+            ) { index -> update { copy(channelFocusTuneDelayMillis = focusDelays[index]) } }
+        }
+        action(
+            R.string.speed_dial_title,
+            "${speedDialStore.allEntries().size}/10",
+            R.string.settings_desc_speed_dial,
+        ) {
+            showSpeedDialOverviewDialog()
+        }
+        toggle(R.string.black_screen_while_tuning, current.blackScreenWhileTuning, R.string.settings_desc_black_screen) {
+            update { copy(blackScreenWhileTuning = it) }
+        }
+
+        section(R.string.settings_section_logo_cache)
         toggle(R.string.logo_cache_enabled, logoCachePreferences.enabled, R.string.settings_desc_logo_cache) { enabled ->
             logoCachePreferences = logoCachePreferences.copy(enabled = enabled)
             logoCacheStore.save(logoCachePreferences)
@@ -540,44 +580,6 @@ class DisplaySettingsActivity : TvRemoteActivity() {
             row.value.text = cacheSizeLabel(0)
             Toast.makeText(this, R.string.logo_cache_cleared, Toast.LENGTH_SHORT).show()
         }
-        toggle(R.string.show_channel_program, current.showChannelProgram) {
-            update { copy(showChannelProgram = it) }
-        }
-        toggle(R.string.show_channel_progress, current.showChannelProgress) {
-            update { copy(showChannelProgress = it) }
-        }
-        toggle(R.string.show_channel_source_badge, current.showChannelSourceBadge) {
-            update { copy(showChannelSourceBadge = it) }
-        }
-        toggle(R.string.channel_alphabet_navigation, current.channelAlphabetNavigation) {
-            update { copy(channelAlphabetNavigation = it) }
-        }
-        if (!BuildConfig.MOBILE_UI_ENABLED) {
-            toggle(R.string.channel_focus_auto_tune, current.channelFocusAutoTune, R.string.settings_desc_auto_tune) {
-                update { copy(channelFocusAutoTune = it) }
-            }
-            val focusDelays = listOf(500, 1_000, 1_500, 2_000, 3_000, 5_000)
-            val focusDelayIndex = focusDelays.indices.minByOrNull {
-                abs(focusDelays[it] - current.channelFocusTuneDelayMillis)
-            } ?: 2
-            choice(
-                R.string.channel_focus_tune_delay,
-                focusDelays.map(::millisecondsLabel),
-                focusDelayIndex,
-            ) { index -> update { copy(channelFocusTuneDelayMillis = focusDelays[index]) } }
-        }
-        action(
-            R.string.speed_dial_title,
-            "${speedDialStore.allEntries().size}/10",
-            R.string.settings_desc_speed_dial,
-        ) {
-            showSpeedDialOverviewDialog()
-        }
-        section(R.string.playback_settings)
-        toggle(R.string.black_screen_while_tuning, current.blackScreenWhileTuning, R.string.settings_desc_black_screen) {
-            update { copy(blackScreenWhileTuning = it) }
-        }
-        buildNightlyRefreshSettings()
     }
 
     /** XMLTV gece yenileme: hem TV hem mobil paketlerinde aynı ayar satırları.
@@ -642,6 +644,8 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                 clicked = ::syncIptvInput,
             )
         }
+
+        section(R.string.settings_section_web_admin)
         toggle(
             R.string.web_admin_always_on,
             webAdminStore.alwaysOnEnabled,
@@ -702,7 +706,9 @@ class DisplaySettingsActivity : TvRemoteActivity() {
             showWebAdminPasswordDialog()
         }
 
-        section(R.string.playback_settings)
+        buildNightlyRefreshSettings()
+
+        section(R.string.settings_section_iptv_vod_playback)
         val iptvPlaybackPreferences = iptvPlaybackStore.load()
         val bufferOptions = IptvPlaybackPreferences.BUFFER_OPTIONS
         choice(
@@ -768,11 +774,13 @@ class DisplaySettingsActivity : TvRemoteActivity() {
             externalPlayerStore.save(externalPlayers[index])
             markChanged()
         }
-        toggle(R.string.subtitles_default, current.subtitlesEnabled, R.string.settings_desc_subtitles) {
-            update { copy(subtitlesEnabled = it) }
-        }
         toggle(R.string.vod_fallback_browser_title, current.vodFallbackToBrowser, R.string.settings_desc_vod_fallback) {
             update { copy(vodFallbackToBrowser = it) }
+        }
+
+        section(R.string.settings_section_subtitles)
+        toggle(R.string.subtitles_default, current.subtitlesEnabled, R.string.settings_desc_subtitles) {
+            update { copy(subtitlesEnabled = it) }
         }
         action(R.string.iptv_subtitle_appearance, getString(R.string.open_page)) {
             com.tvapp.livetv.ui.IptvSubtitleAppearanceDialog.show(this) { markChanged() }
@@ -830,7 +838,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
             }
         }
 
-        section(R.string.playback_settings)
+        section(R.string.settings_section_timer_startup)
         val timerValues = listOf(0, 15, 30, 60, 90, 120)
         val remaining = sleepTimerStore.remainingMinutes()
         val timerIndex = if (remaining <= 0) 0 else timerValues.indices.minByOrNull {
@@ -840,9 +848,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
             sleepTimerStore.schedule(timerValues[index])
             markChanged()
         }
-
         if (!BuildConfig.MOBILE_UI_ENABLED) {
-            section(R.string.startup_settings)
             toggle(R.string.launch_tvapp_on_boot, current.launchOnBoot, R.string.settings_desc_launch_boot) {
                 update { copy(launchOnBoot = it) }
             }
@@ -863,7 +869,6 @@ class DisplaySettingsActivity : TvRemoteActivity() {
             getString(R.string.debug_log_exception_always),
         )
 
-        section(R.string.application_settings)
         if (BuildConfig.DIAGNOSTICS_ENABLED || BuildConfig.DEBUG) {
             section(R.string.debug_tools)
             horizontalActionRow(
@@ -888,12 +893,14 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                     }
                 },
             )
-        }
-        if (BuildConfig.DEBUG) {
-            toggle(R.string.verbose_remote_key_logging, current.verboseRemoteKeyLogging) {
-                update { copy(verboseRemoteKeyLogging = it) }
+            if (BuildConfig.DEBUG) {
+                toggle(R.string.verbose_remote_key_logging, current.verboseRemoteKeyLogging) {
+                    update { copy(verboseRemoteKeyLogging = it) }
+                }
             }
         }
+
+        section(R.string.application_settings)
         action(R.string.user_guide, getString(R.string.open_page)) {
             startActivity(
                 Intent(this, InformationActivity::class.java)

@@ -1099,4 +1099,12 @@
     <string name="web_delete_single">Katalogdan Sil</string>
     <string name="web_playing_on_tv">TV\'de oynatılıyor: %1$s</string>
     <string name="web_source_auto_enabled">Kaynak otomatik etkinleştirildi</string>
+    <string name="settings_section_theme_and_color">Tema ve Renk</string>
+    <string name="settings_section_channel_list_appearance">Kanal Listesi Görünümü</string>
+    <string name="settings_section_navigation_shortcuts">Gezinme ve Kısayollar</string>
+    <string name="settings_section_logo_cache">Logo Önbelleği</string>
+    <string name="settings_section_web_admin">Web Yönetimi</string>
+    <string name="settings_section_iptv_vod_playback">IPTV ve VOD Oynatma</string>
+    <string name="settings_section_subtitles">Altyazı</string>
+    <string name="settings_section_timer_startup">Zamanlayıcı ve Başlangıç</string>
 </resources>
