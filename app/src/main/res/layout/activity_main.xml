@@ -1003,23 +1003,6 @@
             </FrameLayout>
 
             <FrameLayout
-                android:id="@+id/tech_slot_bitrate"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:layout_marginEnd="14dp"
-                android:visibility="gone">
-                <TextView
-                    android:id="@+id/bitrate_badge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="start|center_vertical"
-                    android:background="@drawable/bg_tech_badge"
-                    android:textColor="@color/text_primary"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-            </FrameLayout>
-
-            <FrameLayout
                 android:id="@+id/tech_slot_quality_badge"
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
@@ -1047,17 +1030,35 @@
                     android:visibility="gone" />
             </FrameLayout>
 
-
             <FrameLayout
+                android:id="@+id/tech_slot_bitrate"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="14dp"
+                android:visibility="gone">
+                <TextView
+                    android:id="@+id/bitrate_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="start|center_vertical"
+                    android:background="@drawable/bg_tech_badge"
+                    android:textColor="@color/text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+
+            <LinearLayout
                 android:id="@+id/tech_slot_audio"
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
-                android:layout_marginEnd="14dp">
+                android:layout_marginEnd="14dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
                 <TextView
                     android:id="@+id/dolby_badge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="start|center_vertical"
+                    android:layout_marginEnd="6dp"
                     android:drawableStart="@drawable/ic_dolby"
                     android:drawablePadding="6dp"
                     android:text="DOLBY AUDIO"
@@ -1068,13 +1069,12 @@
                     android:id="@+id/audio_badge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="start|center_vertical"
                     android:drawableStart="@drawable/ic_audio"
                     android:drawablePadding="6dp"
                     android:textColor="@color/text_primary"
                     android:textSize="11sp"
                     android:visibility="gone" />
-            </FrameLayout>
+            </LinearLayout>
 
             <FrameLayout
                 android:id="@+id/tech_slot_subtitle"
@@ -1645,7 +1645,7 @@
             android:layout_marginBottom="6dp"
             android:text="@string/diagnostics_title"
             android:textColor="@color/accent"
-            android:textSize="10sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <LinearLayout
@@ -1655,156 +1655,156 @@
 
             <TextView
                 android:id="@+id/diag_res_fps_label"
-                android:layout_width="95dp"
+                android:layout_width="118dp"
                 android:layout_height="wrap_content"
                 android:text="@string/diagnostics_res_fps"
                 android:textColor="@color/text_secondary"
-                android:textSize="10sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/diag_res_fps"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/text_primary"
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="3dp"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/diag_codec_label"
-                android:layout_width="95dp"
+                android:layout_width="118dp"
                 android:layout_height="wrap_content"
                 android:text="@string/diagnostics_codec"
                 android:textColor="@color/text_secondary"
-                android:textSize="10sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/diag_codec"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/text_primary"
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="3dp"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/diag_bitrate_label"
-                android:layout_width="95dp"
+                android:layout_width="118dp"
                 android:layout_height="wrap_content"
                 android:text="@string/diagnostics_bitrate"
                 android:textColor="@color/text_secondary"
-                android:textSize="10sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/diag_bitrate"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/text_primary"
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="3dp"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/diag_bandwidth_label"
-                android:layout_width="95dp"
+                android:layout_width="118dp"
                 android:layout_height="wrap_content"
                 android:text="@string/diagnostics_bandwidth"
                 android:textColor="@color/text_secondary"
-                android:textSize="10sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/diag_bandwidth"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/text_primary"
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="3dp"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/diag_buffer_label"
-                android:layout_width="95dp"
+                android:layout_width="118dp"
                 android:layout_height="wrap_content"
                 android:text="@string/diagnostics_buffer"
                 android:textColor="@color/text_secondary"
-                android:textSize="10sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/diag_buffer"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/text_primary"
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="3dp"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/diag_dropped_label"
-                android:layout_width="95dp"
+                android:layout_width="118dp"
                 android:layout_height="wrap_content"
                 android:text="@string/diagnostics_dropped"
                 android:textColor="@color/text_secondary"
-                android:textSize="10sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/diag_dropped"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/text_primary"
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="3dp"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/diag_audio_label"
-                android:layout_width="95dp"
+                android:layout_width="118dp"
                 android:layout_height="wrap_content"
                 android:text="@string/diagnostics_audio"
                 android:textColor="@color/text_secondary"
-                android:textSize="10sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/diag_audio"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/text_primary"
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>

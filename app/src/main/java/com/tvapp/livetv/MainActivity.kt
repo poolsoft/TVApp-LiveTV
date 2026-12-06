@@ -2729,6 +2729,7 @@ class MainActivity : TvRemoteActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (binding.infoBar.visibility == View.VISIBLE && currentChannel?.source == LiveChannel.Source.IPTV) {
                     updateIptvPlaybackControls()
+                    currentChannel?.let { updateTechnicalBadgesForIptv(it) }
                     delay(500L)
                 }
             }
@@ -3597,9 +3598,9 @@ class MainActivity : TvRemoteActivity() {
         if (binding.dolbyBadge.visibility != targetDolbyVis) binding.dolbyBadge.visibility = targetDolbyVis
 
         val audioLang = info.audioLanguage?.let(::displayLanguage)
-        val audioText = audioLang ?: if (info.hasAudio) "1" else null
+        val audioText = audioLang ?: if (info.hasAudio && !info.hasDolby) "1" else null
         if (binding.audioBadge.text != audioText) binding.audioBadge.text = audioText
-        val targetAudioVis = if (!info.hasAudio || info.hasDolby) View.GONE else View.VISIBLE
+        val targetAudioVis = if (!info.hasAudio || audioText == null) View.GONE else View.VISIBLE
         if (binding.audioBadge.visibility != targetAudioVis) binding.audioBadge.visibility = targetAudioVis
 
         val subLang = info.subtitleLanguage?.let(::displayLanguage)
@@ -3611,8 +3612,8 @@ class MainActivity : TvRemoteActivity() {
 
         val activeSlots = booleanArrayOf(
             true,
-            hasBitrate,
             radio || quality != null || info.isAdaptive,
+            hasBitrate,
             info.hasAudio,
             info.hasSubtitles,
             false,
@@ -3620,8 +3621,8 @@ class MainActivity : TvRemoteActivity() {
         )
         val slots = listOf(
             binding.techSlotSource,
-            binding.techSlotBitrate,
             binding.techSlotQualityBadge,
+            binding.techSlotBitrate,
             binding.techSlotAudio,
             binding.techSlotSubtitle,
             binding.techSlotTxt,
@@ -6162,8 +6163,6 @@ class MainActivity : TvRemoteActivity() {
     private fun updateInfoBarHeight() = tvOverlayLayoutHelper.updateInfoBarHeight()
 
     private fun startClock() {
-        tifRecoveryJob?.cancel()
-        tifIptvYedekJob?.cancel()
         clockJob?.cancel()
         clockJob = lifecycleScope.launch {
             val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
@@ -6187,11 +6186,15 @@ class MainActivity : TvRemoteActivity() {
         }
     }
 
+    private var lastDiagnosticsSource: LiveChannel.Source? = null
+
     private fun updateDiagnosticsOverlay() {
-        if (!displayPreferences.showDiagnosticsOverlay) {
+        if (!displayPreferences.showDiagnosticsOverlay || binding.vodPlayerOverlay.visibility == View.VISIBLE) {
             binding.diagnosticsOverlay.visibility = View.GONE
-            diagnosticsJob?.cancel()
-            diagnosticsJob = null
+            if (!displayPreferences.showDiagnosticsOverlay) {
+                diagnosticsJob?.cancel()
+                diagnosticsJob = null
+            }
             return
         }
         val channel = currentChannel
@@ -6200,13 +6203,16 @@ class MainActivity : TvRemoteActivity() {
             return
         }
         if (channel.source == LiveChannel.Source.IPTV) {
-            binding.diagResFpsLabel.setText(R.string.diagnostics_res_fps)
-            binding.diagCodecLabel.setText(R.string.diagnostics_codec)
-            binding.diagBitrateLabel.setText(R.string.diagnostics_bitrate)
-            binding.diagBandwidthLabel.setText(R.string.diagnostics_bandwidth)
-            binding.diagBufferLabel.setText(R.string.diagnostics_buffer)
-            binding.diagDroppedLabel.setText(R.string.diagnostics_dropped)
-            binding.diagAudioLabel.setText(R.string.diagnostics_audio)
+            if (lastDiagnosticsSource != LiveChannel.Source.IPTV) {
+                lastDiagnosticsSource = LiveChannel.Source.IPTV
+                binding.diagResFpsLabel.setText(R.string.diagnostics_res_fps)
+                binding.diagCodecLabel.setText(R.string.diagnostics_codec)
+                binding.diagBitrateLabel.setText(R.string.diagnostics_bitrate)
+                binding.diagBandwidthLabel.setText(R.string.diagnostics_bandwidth)
+                binding.diagBufferLabel.setText(R.string.diagnostics_buffer)
+                binding.diagDroppedLabel.setText(R.string.diagnostics_dropped)
+                binding.diagAudioLabel.setText(R.string.diagnostics_audio)
+            }
             val health = iptvPlayback.healthSnapshot()
             val width = health.width ?: 0
             val height = health.height ?: 0
@@ -6218,14 +6224,15 @@ class MainActivity : TvRemoteActivity() {
                 "-"
             }
             binding.diagResFps.text = resText
-            binding.diagCodec.text = health.videoCodec?.substringAfterLast('/')?.take(16) ?: "-"
+            binding.diagCodec.text = com.tvapp.livetv.ui.IstatistikBicimleyici.okunabilirCodecAdi(health.videoCodec)
             binding.diagBitrate.text = formatBitrate(health.bitrateBps)
             binding.diagBandwidth.text = formatBitrate(health.estimatedBandwidthBps)
             binding.diagBuffer.text = health.bufferedDurationMillis?.let {
                 String.format(Locale.US, "%.1f s", it / 1000.0)
             } ?: "-"
             binding.diagDropped.text = health.droppedFrames?.toString() ?: "-"
-            val audioInfo = health.audioCodec?.substringAfterLast('/')?.take(10)
+            val audioInfo = com.tvapp.livetv.ui.IstatistikBicimleyici.okunabilirCodecAdi(health.audioCodec)
+                .takeIf { it != "-" }
             val channelCount = health.audioChannelCount?.takeIf { it > 0 }
             binding.diagAudio.text = listOfNotNull(
                 audioInfo,
@@ -6234,7 +6241,8 @@ class MainActivity : TvRemoteActivity() {
             binding.diagnosticsOverlay.visibility = View.VISIBLE
         } else if (channel.source == LiveChannel.Source.TIF) {
             val tracks = playback.allTracks()
-            val videoTrack = tracks.firstOrNull { it.type == TvTrackInfo.TYPE_VIDEO }
+            val videoTrack = tracks.firstOrNull { it.type == TvTrackInfo.TYPE_VIDEO && it.id != "video_size" }
+                ?: tracks.firstOrNull { it.type == TvTrackInfo.TYPE_VIDEO }
             val audioTrack = tracks.firstOrNull { it.type == TvTrackInfo.TYPE_AUDIO }
             val videoState = playback.currentVideoState()
             val width = if (videoState.width > 0) videoState.width else videoTrack?.videoWidth ?: 0
@@ -6253,43 +6261,41 @@ class MainActivity : TvRemoteActivity() {
             } else {
                 channel.videoFormat?.takeIf { it.isNotBlank() } ?: "-"
             }
-            binding.diagResFpsLabel.setText(R.string.diagnostics_res_fps)
+            if (lastDiagnosticsSource != LiveChannel.Source.TIF) {
+                lastDiagnosticsSource = LiveChannel.Source.TIF
+                binding.diagResFpsLabel.setText(R.string.diagnostics_res_fps)
+                binding.diagCodecLabel.setText(R.string.diagnostics_tif_input)
+                binding.diagBitrateLabel.setText(R.string.diagnostics_tif_video_state)
+                binding.diagBandwidthLabel.setText(R.string.diagnostics_tif_tracks)
+                binding.diagBufferLabel.setText(R.string.diagnostics_tif_audio_rate)
+                binding.diagDroppedLabel.setText(R.string.diagnostics_tif_pixel_aspect)
+                binding.diagAudioLabel.setText(R.string.diagnostics_audio)
+            }
             binding.diagResFps.text = resText
-
-            binding.diagCodecLabel.setText(R.string.diagnostics_tif_input)
             binding.diagCodec.text = channel.inputId.substringAfterLast('/').ifBlank { channel.inputId }
-
-            binding.diagBitrateLabel.setText(R.string.diagnostics_tif_video_state)
             binding.diagBitrate.text = when (videoState.available) {
                 true -> getString(R.string.diagnostics_tif_video_available)
                 false -> getString(
                     R.string.diagnostics_tif_video_unavailable,
-                    videoState.unavailableReason?.toString() ?: "-",
+                    com.tvapp.livetv.ui.IstatistikBicimleyici.tifVideoYokNedeniEtiketi(videoState.unavailableReason),
                 )
                 null -> "-"
             }
-
-            binding.diagBandwidthLabel.setText(R.string.diagnostics_tif_tracks)
             binding.diagBandwidth.text = getString(
                 R.string.diagnostics_tif_track_counts,
-                tracks.count { it.type == TvTrackInfo.TYPE_VIDEO },
+                tracks.count { it.type == TvTrackInfo.TYPE_VIDEO && it.id != "video_size" }
+                    .let { count -> if (count > 0) count else tracks.count { it.type == TvTrackInfo.TYPE_VIDEO } },
                 tracks.count { it.type == TvTrackInfo.TYPE_AUDIO },
                 tracks.count { it.type == TvTrackInfo.TYPE_SUBTITLE },
             )
-
-            binding.diagBufferLabel.setText(R.string.diagnostics_tif_audio_rate)
             binding.diagBuffer.text = audioTrack?.audioSampleRate
                 ?.takeIf { it > 0 }
                 ?.let { "$it Hz" }
                 ?: "-"
-
-            binding.diagDroppedLabel.setText(R.string.diagnostics_tif_pixel_aspect)
             binding.diagDropped.text = videoTrack?.videoPixelAspectRatio
                 ?.takeIf { it > 0f }
                 ?.let { String.format(Locale.US, "%.3f", it) }
                 ?: "-"
-
-            binding.diagAudioLabel.setText(R.string.diagnostics_audio)
             val audioDescription = audioTrack?.description?.toString()?.takeIf { it.isNotBlank() }
                 ?: audioTrack?.language
             val audioChannelCount = audioTrack?.audioChannelCount?.takeIf { it > 0 }
