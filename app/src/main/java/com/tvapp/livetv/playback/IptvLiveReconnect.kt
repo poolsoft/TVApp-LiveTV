@@ -14,10 +14,24 @@ internal const val LIVE_RECONNECT_MAX_CONSECUTIVE_FAILURES = 4
 
 private val COMPATIBLE_LIVE_CONTENT_TYPES = setOf(
     "video/mp2t",
+    "video/mp2p",
     "video/ts",
+    "video/x-mpegts",
     "video/mpeg",
     "application/octet-stream",
+    "binary/octet-stream",
 )
+
+internal fun canliOtomatikYenidenBaglanmaAktifMi(
+    otomatikKurtarma: Boolean,
+    surekliYenidenBaglan: Boolean,
+    ortusmeTemizle: Boolean,
+    icerikTuru: String?,
+): Boolean {
+    val vodMu = icerikTuru.equals("VOD", ignoreCase = true) || icerikTuru.equals("CATCHUP", ignoreCase = true)
+    if (vodMu) return false
+    return surekliYenidenBaglan || ortusmeTemizle || otomatikKurtarma
+}
 
 internal fun shouldReconnectAfterEndOfInput(
     consecutiveFailures: Int,

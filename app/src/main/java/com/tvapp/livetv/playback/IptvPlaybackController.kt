@@ -170,7 +170,12 @@ class IptvPlaybackController(
                 }
             }
             if (generation == tuneGeneration && !released) {
-                retryHandler.postDelayed(this, if (continuousLiveEnabled()) 250L else WATCHDOG_INTERVAL_MS)
+                val beklemeMs = when {
+                    continuousLiveEnabled() -> 250L
+                    canliDevamAktifMi() -> 500L
+                    else -> WATCHDOG_INTERVAL_MS
+                }
+                retryHandler.postDelayed(this, beklemeMs)
             }
         }
     }
@@ -413,8 +418,7 @@ class IptvPlaybackController(
                             )
                             onBuffering?.invoke(IptvBufferingState.NONE)
                             if (playbackState == Player.STATE_ENDED) {
-                                if (continuousLiveEnabled()) {
-                                    queueLiveContinuation(tuneGeneration)
+                                if (canliDevamAktifMi() && queueLiveContinuation(tuneGeneration)) {
                                     return
                                 }
                                 onPlaybackEnded?.invoke()
@@ -467,7 +471,7 @@ class IptvPlaybackController(
                 }
 
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                    if (released || preparingProfile || !continuousLiveEnabled() || reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) return
+                    if (released || preparingProfile || !canliDevamAktifMi() || reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) return
                     val generation = tuneGeneration
                     retryHandler.post {
                         if (generation != tuneGeneration || released) return@post
@@ -481,7 +485,7 @@ class IptvPlaybackController(
                 }
 
                 override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                    if (playWhenReady || released || preparingProfile || !continuousLiveEnabled()) return
+                    if (playWhenReady || released || preparingProfile || !canliDevamAktifMi()) return
                     val current = player ?: return
                     val next = current.currentMediaItemIndex + 1
                     if (next < current.mediaItemCount) current.removeMediaItems(next, current.mediaItemCount)
@@ -522,11 +526,16 @@ class IptvPlaybackController(
             .setMaxVideoBitrate(profile.maximumBitrate)
             .build()
         exoPlayer.volume = if (muted) 0f else 1f
-        playerView.setKeepContentOnPlayerReset(continuousLiveEnabled())
-        exoPlayer.setPreloadConfiguration(if (continuousLiveEnabled())
-            ExoPlayer.PreloadConfiguration(sourcePlaybackOptions.reconnectLeadMillis() * 1_000L)
+        playerView.setKeepContentOnPlayerReset(canliDevamAktifMi())
+        val onYuklemeLeadMs = if (sourcePlaybackOptions.continuousLiveReconnect) {
+            sourcePlaybackOptions.reconnectLeadMillis()
+        } else {
+            maxOf(sourcePlaybackOptions.reconnectLeadMillis(), OTOMATIK_CANLI_DEVAM_ON_SURE_MS)
+        }
+        exoPlayer.setPreloadConfiguration(if (canliDevamAktifMi())
+            ExoPlayer.PreloadConfiguration(onYuklemeLeadMs * 1_000L)
             else ExoPlayer.PreloadConfiguration.DEFAULT)
-        val liveEdge = channel.iptvContentType.equals("LIVE", ignoreCase = true)
+        val liveEdge = canliIcerikMi(channel)
         val dataSource = IptvDataSourceFactory.create(
             channel.userAgent,
             channel.referrer,
@@ -534,9 +543,9 @@ class IptvPlaybackController(
             cookie = channel.cookie,
             streamUri = channel.uri.toString(),
             liveEdge = liveEdge,
-            reconnectLive = bufferedLiveEnabled(),
+            reconnectLive = canliYenidenBaglanmaAktifMi(),
             removeLiveOverlap = removeLiveOverlap,
-            livePrefetchBytes = if (profile == IptvPlaybackProfile.PRIMARY) 4 * 1024 * 1024 else 2 * 1024 * 1024,
+            livePrefetchBytes = if (profile == IptvPlaybackProfile.PRIMARY) 6 * 1024 * 1024 else 2 * 1024 * 1024,
             diagnostics = crashReportStore::recordDebug,
         )
         val mediaItemBuilder = MediaItem.Builder()
@@ -1112,25 +1121,50 @@ class IptvPlaybackController(
         lastProgressAt = SystemClock.elapsedRealtime()
     }
 
+    private fun canliIcerikMi(channel: LiveChannel? = currentChannel): Boolean {
+        if (channel == null) return false
+        val tur = channel.iptvContentType
+        return !tur.equals("VOD", ignoreCase = true) && !tur.equals("CATCHUP", ignoreCase = true)
+    }
+
     private fun continuousLiveEnabled(): Boolean = (sourcePlaybackOptions.continuousLiveReconnect || removeLiveOverlap) &&
-        currentChannel?.iptvContentType.equals("LIVE", true)
+        canliIcerikMi()
+
+    private fun canliDevamAktifMi(): Boolean = currentChannel != null &&
+        canliOtomatikYenidenBaglanmaAktifMi(
+            otomatikKurtarma = automaticRecovery,
+            surekliYenidenBaglan = sourcePlaybackOptions.continuousLiveReconnect,
+            ortusmeTemizle = removeLiveOverlap,
+            icerikTuru = currentChannel?.iptvContentType,
+        )
 
     private fun bufferedLiveEnabled(): Boolean = continuousLiveEnabled() && currentChannel?.let {
         androidx.media3.common.util.Util.inferContentType(Uri.parse(it.uri)) == C.CONTENT_TYPE_OTHER
     } == true
 
-    private fun queueLiveContinuation(generation: Long) {
-        if (released || generation != tuneGeneration || continuationExhausted) return
-        val current = player ?: return
-        if (current.playbackState != Player.STATE_READY && current.playbackState != Player.STATE_ENDED) return
-        if (current.currentMediaItemIndex != 0) return
-        if (!shouldQueueLiveContinuation(sourcePlaybackOptions.continuousLiveReconnect,
-                currentChannel?.iptvContentType, current.playWhenReady, current.isCurrentMediaItemDynamic,
+    private fun canliYenidenBaglanmaAktifMi(): Boolean = canliDevamAktifMi() && currentChannel?.let {
+        androidx.media3.common.util.Util.inferContentType(Uri.parse(it.uri)) == C.CONTENT_TYPE_OTHER
+    } == true
+
+    private fun queueLiveContinuation(generation: Long): Boolean {
+        if (released || generation != tuneGeneration || continuationExhausted) return false
+        val current = player ?: return false
+        if (current.playbackState != Player.STATE_READY && current.playbackState != Player.STATE_ENDED) return false
+        if (current.currentMediaItemIndex != 0) return false
+        val devamEtkin = canliDevamAktifMi()
+        val icerikTuru = currentChannel?.iptvContentType?.takeIf(String::isNotBlank) ?: "LIVE"
+        val onSureMs = if (sourcePlaybackOptions.continuousLiveReconnect) {
+            sourcePlaybackOptions.reconnectLeadMillis()
+        } else {
+            maxOf(sourcePlaybackOptions.reconnectLeadMillis(), OTOMATIK_CANLI_DEVAM_ON_SURE_MS)
+        }
+        if (!shouldQueueLiveContinuation(devamEtkin,
+                icerikTuru, current.playWhenReady, current.isCurrentMediaItemDynamic,
                 current.isLoading, current.duration, current.currentPosition, current.bufferedPosition,
                 current.currentMediaItemIndex + 1 < current.mediaItemCount,
-                sourcePlaybackOptions.reconnectLeadMillis())) return
-        val item = current.currentMediaItem ?: return
-        val factory = mediaSourceFactory ?: return
+                onSureMs)) return false
+        val item = current.currentMediaItem ?: return false
+        val factory = mediaSourceFactory ?: return false
         shortLiveParts = consecutiveShortLiveParts(shortLiveParts, current.duration)
         if (shortLiveParts > MAX_RETRY_COUNT) {
             continuationExhausted = true
@@ -1138,7 +1172,7 @@ class IptvPlaybackController(
             CrashReportStore(appContext).recordDebug("IPTV_LIVE_CONTINUATION | short_parts_exhausted")
             onPlaybackError?.invoke(PlaybackException(appContext.getString(com.tvapp.livetv.R.string.iptv_error_generic),
                 null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
-            return
+            return true
         }
         // Keep the current period and decoder alive; only one following part is retained.
         current.addMediaSource(createPlaybackSource(factory, item))
@@ -1147,6 +1181,7 @@ class IptvPlaybackController(
             current.seekToNextMediaItem()
             current.prepare()
         }
+        return true
     }
 
     private fun evaluateWatchdog(now: Long): IptvRecoveryReason? {
@@ -1269,6 +1304,7 @@ class IptvPlaybackController(
         const val DEFAULT_LIVE_TARGET_OFFSET_MS = 6_000L
         const val MIN_LIVE_TARGET_OFFSET_MS = 3_000L
         const val MAX_LIVE_TARGET_OFFSET_MS = 10_000L
+        const val OTOMATIK_CANLI_DEVAM_ON_SURE_MS = 4_000
         fun subtitleMimeType(url: String): String = when (
             url.substringBefore('?').substringAfterLast('.', "").lowercase()
         ) {

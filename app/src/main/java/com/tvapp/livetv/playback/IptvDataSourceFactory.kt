@@ -73,7 +73,9 @@ object IptvDataSourceFactory {
     private const val CONNECT_TIMEOUT_MS = 12_000
     private const val LIVE_CONNECT_TIMEOUT_MS = 8_000
     private const val READ_TIMEOUT_MS = 20_000
-    private const val LIVE_READ_TIMEOUT_MS = 20_000
+    // Canli yayinda soket sessizce donarsa tampon tamamen sifirlanmadan (10 sn icinde)
+    // yeniden baglanti tetiklensin; normal ag dalgalanmalarinda yanlis kopma uretmez.
+    private const val LIVE_READ_TIMEOUT_MS = 10_000
     private const val TS_PACKET_SIZE = 188
     private const val TS_TIMESTAMP_SEARCH_BYTES = 1_500 * TS_PACKET_SIZE
     private const val DEFAULT_USER_AGENT =
