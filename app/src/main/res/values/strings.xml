@@ -1126,4 +1126,19 @@
     <string name="web_tkgs_export_btn">📤 TKGS Şablonu İndir</string>
     <string name="web_tkgs_import_btn">📥 TKGS Şablonu Yükle</string>
     <string name="web_tkgs_initial_order_btn">📋 İlk Kurulum TKGS Sırası</string>
+    <string name="web_sort_scope_all">Kapsam: Tüm Liste</string>
+    <string name="web_sort_scope_selected">Kapsam: Seçili Kanallar</string>
+    <string name="web_sort_name_asc">Ad: A → Z</string>
+    <string name="web_sort_name_desc">Ad: Z → A</string>
+    <string name="web_sort_category">Kategoriye Göre (A → Z)</string>
+    <string name="web_sort_source">Kaynağa Göre (Uydu → IPTV)</string>
+    <string name="web_sort_health">Sağlık Durumu (Çalışan → Bozuk)</string>
+    <string name="web_sort_favorite">Favoriler Üste</string>
+    <string name="web_sort_preview_btn">👁 Sıralamayı Önizle</string>
+    <string name="web_sort_apply_btn">✅ Sıralamayı Uygula</string>
+    <string name="web_sort_cancel_btn">↩ İptal Et</string>
+    <string name="web_sort_preview_banner">Önizleme aktif: %1$d kanalın sırası değişecek (henüz kaydedilmedi).</string>
+    <string name="web_sort_no_changes">Mevcut sıralamada değişiklik oluşmadı.</string>
+    <string name="web_sort_applied">%1$d kanalın yeni sırası kaydedildi.</string>
+    <string name="web_sort_need_selection">Seçili kanalları sıralamak için en az 2 kanal seçin.</string>
 </resources>

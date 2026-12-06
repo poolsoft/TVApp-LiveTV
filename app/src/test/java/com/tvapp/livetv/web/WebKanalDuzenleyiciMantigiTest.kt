@@ -123,4 +123,102 @@ class WebKanalDuzenleyiciMantigiTest {
             WebAdminHost.oynatmaDinleyicisiKaldir(oynatmaDinleyicisi)
         }
     }
+
+    @Test
+    fun tumListeKriterlereGoreDogruSiralanir() {
+        val kanallar = listOf(
+            testKanali("k1", "Zebra TV", group = "Belgesel", source = LiveChannel.Source.IPTV, favorite = false),
+            testKanali("k2", "Çocuk Kanalı", group = "Çocuk", source = LiveChannel.Source.TIF, favorite = true),
+            testKanali("k3", "Şehir Haber", group = null, source = LiveChannel.Source.IPTV, favorite = false),
+            testKanali("k4", "Haber Türk", group = "Haber", source = LiveChannel.Source.IPTV, favorite = true),
+            testKanali("k5", "ATV", group = "Ulusal", source = LiveChannel.Source.TIF, favorite = false),
+        )
+
+        val adArtan = WebKanalDuzenleyiciMantigi.kanallariKriterleSirala(
+            kanallar,
+            emptySet(),
+            WebSiralamaKriteri.AD_ARTAN,
+        ) { null }
+        assertEquals(listOf("k5", "k2", "k4", "k3", "k1"), adArtan.yeniSira)
+        assertEquals(setOf("k1", "k3", "k4", "k5"), adArtan.degisenAnahtarlar)
+
+        val adAzalan = WebKanalDuzenleyiciMantigi.kanallariKriterleSirala(
+            kanallar,
+            emptySet(),
+            WebSiralamaKriteri.AD_AZALAN,
+        ) { null }
+        assertEquals(listOf("k1", "k3", "k4", "k2", "k5"), adAzalan.yeniSira)
+
+        val kategori = WebKanalDuzenleyiciMantigi.kanallariKriterleSirala(
+            kanallar,
+            emptySet(),
+            WebSiralamaKriteri.KATEGORI_ARTAN,
+        ) { null }
+        assertEquals(listOf("k1", "k2", "k4", "k5", "k3"), kategori.yeniSira)
+
+        val kaynak = WebKanalDuzenleyiciMantigi.kanallariKriterleSirala(
+            kanallar,
+            emptySet(),
+            WebSiralamaKriteri.KAYNAK_UYDU_ONCE,
+        ) { null }
+        assertEquals(listOf("k5", "k2", "k4", "k3", "k1"), kaynak.yeniSira)
+
+        val favori = WebKanalDuzenleyiciMantigi.kanallariKriterleSirala(
+            kanallar,
+            emptySet(),
+            WebSiralamaKriteri.FAVORI_ONCE,
+        ) { null }
+        assertEquals(listOf("k2", "k4", "k5", "k3", "k1"), favori.yeniSira)
+
+        val saglikMap = mapOf(
+            "k1" to StreamHealthStatus.BROKEN,
+            "k3" to StreamHealthStatus.TIMEOUT,
+            "k4" to StreamHealthStatus.WORKING,
+        )
+        val saglik = WebKanalDuzenleyiciMantigi.kanallariKriterleSirala(
+            kanallar,
+            emptySet(),
+            WebSiralamaKriteri.SAGLIK_CALISAN_ONCE,
+        ) { saglikMap[it] }
+        assertEquals(listOf("k5", "k2", "k4", "k3", "k1"), saglik.yeniSira)
+    }
+
+    @Test
+    fun seciliKanallarSiralanirkenSeciliOlmayanlarYeriniKorur() {
+        val kanallar = listOf(
+            testKanali("k1", "Sabit 1"),
+            testKanali("k2", "Zorlu TV"),
+            testKanali("k3", "Sabit 2"),
+            testKanali("k4", "Belgesel"),
+            testKanali("k5", "Aksiyon"),
+        )
+
+        val sonuc = WebKanalDuzenleyiciMantigi.kanallariKriterleSirala(
+            kanallar,
+            setOf("k2", "k4", "k5"),
+            WebSiralamaKriteri.AD_ARTAN,
+        ) { null }
+
+        // k1 (indeks 0) ve k3 (indeks 2) yerinde kalmalı; k2, k4, k5 kendi slotlarında A->Z sıralanmalı
+        assertEquals(listOf("k1", "k5", "k3", "k4", "k2"), sonuc.yeniSira)
+        assertEquals(setOf("k5", "k2"), sonuc.degisenAnahtarlar)
+    }
+
+    private fun testKanali(
+        key: String,
+        name: String,
+        group: String? = null,
+        source: LiveChannel.Source = LiveChannel.Source.IPTV,
+        favorite: Boolean = false,
+    ): LiveChannel = LiveChannel(
+        id = key.hashCode().toLong(),
+        sourceKey = key,
+        inputId = "iptv:1",
+        displayNumber = "1",
+        displayName = name,
+        uri = "http://example.com/$key",
+        groupTitle = group,
+        source = source,
+        favorite = favorite,
+    )
 }

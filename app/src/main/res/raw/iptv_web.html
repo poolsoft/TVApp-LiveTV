@@ -59,6 +59,7 @@ button:disabled{opacity:.45;cursor:not-allowed}:focus-visible{outline:2px solid 
 
 /* Dialog Styles */
 dialog{width:760px;max-width:calc(100% - 24px);padding:20px;background:#181f24;color:#edf1f4;border:1px solid #576570;border-radius:8px;box-shadow:0 8px 32px #000a}
+dialog#selectChannelsDialog{width:min(1260px,95vw);max-height:92vh}
 dialog::backdrop{background:#000c;backdrop-filter:blur(2px)}
 dialog h2{margin:0 0 12px 0}
 dialog .dialog-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;border-bottom:1px solid #38434b;padding-bottom:10px}
@@ -73,8 +74,11 @@ dialog .dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:
 .filter-btn.active{background:#18705c;border-color:#339f86;color:#fff}
 .pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;font-size:13px;color:#bfcbd2}
 .table-container{overflow-x:auto;border:1px solid #38434b;border-radius:6px;background:#151c20}
+#tabContentEditor .table-container{max-height:64vh;overflow-y:auto}
+#selectChannelsDialog .table-container{max-height:62vh;min-height:360px;overflow-y:auto}
 table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}
 th{background:#1e272d;color:#a0b1bc;font-weight:600;padding:10px;border-bottom:1px solid #38434b;white-space:nowrap}
+thead th{position:sticky;top:0;z-index:2}
 td{padding:8px 10px;border-bottom:1px solid #28333a;vertical-align:middle}
 tr:hover td{background:#1d252a}
 .table-input{padding:4px 8px;min-height:30px;width:100%;background:#181f24;border:1px solid #38434b;font-size:13px}
@@ -103,6 +107,13 @@ tr.drag-over-bottom td{box-shadow:inset 0 -3px 0 #59baff!important}
 .order-toolbar input[type=number]{width:86px;min-height:34px;padding:4px 8px;text-align:center}
 .order-toolbar button{min-height:34px;padding:5px 10px;font-size:12px}
 .selected-pill{font-size:12px;font-weight:600;color:#92d9f8;background:#1b3847;border:1px solid #2b5c74;padding:4px 10px;border-radius:12px}
+.sort-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;margin-bottom:10px;background:#181f24;border:1px solid #38434b;border-radius:6px}
+.sort-toolbar select{min-height:34px;padding:4px 8px;width:auto;min-width:170px}
+.sort-toolbar button{min-height:34px;padding:5px 12px;font-size:12px}
+.sort-preview-banner{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 12px;margin-bottom:10px;background:#3a2d12;border:1px solid #d49d35;border-radius:6px;color:#ffe2a6;font-size:13px;font-weight:600}
+.sort-preview-banner span{flex:1;min-width:200px}
+.sort-preview-banner button{min-height:34px;padding:5px 12px;font-size:12px}
+tr.preview-moved td{background:rgba(240,179,66,0.12)}
 .hint-text{font-size:12px;color:#8fa3b0;margin:0 0 10px 0}
 .source-subname{font-size:11px;color:#9bb2bf;margin-top:3px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style></head><body>
@@ -199,11 +210,12 @@ tr.drag-over-bottom td{box-shadow:inset 0 -3px 0 #59baff!important}
         <option value="iptv" data-label="sourceIptv"></option>
       </select>
       <select id="editorCategorySelect"><option value="ALL" data-label="allCategories"></option></select>
-      <select id="editorPageSize" style="max-width:120px">
+      <select id="editorPageSize" style="max-width:130px">
         <option value="50">50 / sayfa</option>
         <option value="100" selected>100 / sayfa</option>
         <option value="250">250 / sayfa</option>
         <option value="500">500 / sayfa</option>
+        <option value="1000">1000 / sayfa</option>
       </select>
     </div>
 
@@ -215,6 +227,27 @@ tr.drag-over-bottom td{box-shadow:inset 0 -3px 0 #59baff!important}
       <button type="button" id="edMoveUpBtn" title="Seçili kanalları bir sıra yukarı taşı">⬆</button>
       <button type="button" id="edMoveDownBtn" title="Seçili kanalları bir sıra aşağı taşı">⬇</button>
       <span data-label="dragHint" style="font-size:12px;color:#8fa3b0;margin-left:auto"></span>
+    </div>
+
+    <div class="sort-toolbar">
+      <select id="edSortScope">
+        <option value="all" data-label="sortScopeAll"></option>
+        <option value="selected" data-label="sortScopeSelected"></option>
+      </select>
+      <select id="edSortCriterion">
+        <option value="name_asc" data-label="sortNameAsc"></option>
+        <option value="name_desc" data-label="sortNameDesc"></option>
+        <option value="category_asc" data-label="sortCategory"></option>
+        <option value="source_tif_first" data-label="sortSource"></option>
+        <option value="health_working_first" data-label="sortHealth"></option>
+        <option value="favorite_first" data-label="sortFavorite"></option>
+      </select>
+      <button type="button" id="edSortPreviewBtn" class="btn-select" data-label="sortPreviewBtn"></button>
+    </div>
+    <div id="edSortPreviewBanner" class="sort-preview-banner" hidden>
+      <span id="edSortPreviewText"></span>
+      <button type="button" id="edSortApplyBtn" class="primary-btn" data-label="sortApplyBtn"></button>
+      <button type="button" id="edSortCancelBtn" class="btn-delete" data-label="sortCancelBtn"></button>
     </div>
 
     <div class="manifest-toolbar" id="editorBatchToolbar" style="margin-bottom:12px">
@@ -297,11 +330,12 @@ tr.drag-over-bottom td{box-shadow:inset 0 -3px 0 #59baff!important}
       <option value="broken" data-label="filterBroken"></option>
       <option value="unchecked" data-label="healthFilterUnchecked"></option>
     </select>
-    <select id="selPageSize" style="max-width:120px">
+    <select id="selPageSize" style="max-width:130px">
       <option value="50">50 / sayfa</option>
       <option value="100" selected>100 / sayfa</option>
       <option value="250">250 / sayfa</option>
       <option value="500">500 / sayfa</option>
+      <option value="1000">1000 / sayfa</option>
     </select>
     <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#bfcbd2;cursor:pointer">
       <input type="checkbox" id="selOnlySelected" style="width:16px;height:16px"> <span data-label="onlySelected"></span>
@@ -323,7 +357,7 @@ tr.drag-over-bottom td{box-shadow:inset 0 -3px 0 #59baff!important}
     <span id="selPageInfo">Sayfa 1 / 1</span>
     <button type="button" id="selNextPage" data-label="nextPage" disabled></button>
   </div>
-  <div class="table-container" style="max-height:380px;overflow-y:auto">
+  <div class="table-container">
     <table>
       <thead>
         <tr>
@@ -354,6 +388,7 @@ let dragDropPosition = 'before';
 
 // Editor state
 let edPage = 0, edTotal = 0, edTotalAll = 0, edPageSize = 100, edFilter = 'all', edSourceType = 'all', edDebounce = null, edSelectedKeys = new Set(), currentEdChannels = [];
+let edSortPreview = null;
 let healthPollTimer = null;
 
 function createHealthBadge(health, detail) {
@@ -522,6 +557,8 @@ $('navTabs').querySelectorAll('.nav-tab').forEach(btn => {
     if (activeTab === 'editor') {
       loadEditorCategories();
       loadEditorChannels();
+    } else {
+      clearSortPreview(false);
     }
   };
 });
@@ -1116,6 +1153,12 @@ function updateEditorSelectionUi() {
   $('editorSelectAllPage').checked = (currentEdChannels.length > 0 && currentEdChannels.every(c => edSelectedKeys.has(c.key)));
 }
 
+function clearSortPreview(reload = false) {
+  edSortPreview = null;
+  $('edSortPreviewBanner').hidden = true;
+  if (reload) loadEditorChannels();
+}
+
 async function loadEditorChannels() {
   const q = $('editorSearch').value.trim();
   const cat = $('editorCategorySelect').value;
@@ -1123,7 +1166,18 @@ async function loadEditorChannels() {
   edPageSize = parseInt($('editorPageSize').value, 10) || 100;
 
   try {
-    const res = await request('/command', {
+    const payload = edSortPreview ? {
+      action: 'editor_sort_preview',
+      scope: edSortPreview.scope,
+      criterion: edSortPreview.criterion,
+      keys: edSortPreview.keys,
+      category: cat,
+      query: q,
+      filter: edFilter,
+      sourceType: edSourceType,
+      page: edPage,
+      pageSize: edPageSize
+    } : {
       action: 'editor_channels',
       category: cat,
       query: q,
@@ -1131,7 +1185,19 @@ async function loadEditorChannels() {
       sourceType: edSourceType,
       page: edPage,
       pageSize: edPageSize
-    });
+    };
+    const res = await request('/command', payload);
+    if (edSortPreview) {
+      const changedCount = res.changedCount || 0;
+      if (changedCount === 0) {
+        edSortPreview = null;
+        $('edSortPreviewBanner').hidden = true;
+        status(L.sortNoChanges || 'Mevcut sıralamada değişiklik oluşmadı.');
+      } else {
+        $('edSortPreviewText').textContent = (L.sortPreviewBanner || 'Önizleme aktif: %1$d kanalın sırası değişecek (henüz kaydedilmedi).').replace('%1$d', changedCount);
+        $('edSortPreviewBanner').hidden = false;
+      }
+    }
     edTotal = res.total || 0;
     edTotalAll = res.totalAll || edTotal;
     if (typeof res.page === 'number') edPage = res.page;
@@ -1171,6 +1237,7 @@ function renderEditorTable(channels) {
     tr.draggable = false;
     tr.dataset.key = ch.key;
     if (edSelectedKeys.has(ch.key)) tr.classList.add('row-selected');
+    if (ch.previewChanged) tr.classList.add('preview-moved');
 
     tr.ondragstart = e => {
       draggedEditorKeys = edSelectedKeys.has(ch.key) ? Array.from(edSelectedKeys) : [ch.key];
@@ -1229,9 +1296,14 @@ function renderEditorTable(channels) {
     handle.className = 'drag-handle';
     handle.textContent = '☰';
     handle.title = L.dragHint || 'Sıralamak için tutup sürükleyin';
-    handle.onpointerdown = () => { tr.draggable = true; };
-    handle.onpointerup = () => { tr.draggable = false; };
-    handle.onpointerleave = () => { if (!draggedEditorKeys.length) tr.draggable = false; };
+    if (!edSortPreview) {
+      handle.onpointerdown = () => { tr.draggable = true; };
+      handle.onpointerup = () => { tr.draggable = false; };
+      handle.onpointerleave = () => { if (!draggedEditorKeys.length) tr.draggable = false; };
+    } else {
+      handle.style.opacity = '0.35';
+      handle.style.cursor = 'not-allowed';
+    }
     tdDrag.append(handle);
     tr.append(tdDrag);
 
@@ -1261,6 +1333,7 @@ function renderEditorTable(channels) {
     numInput.max = String(Math.max(1, edTotalAll));
     numInput.className = 'table-input num-input';
     numInput.value = ch.number;
+    numInput.disabled = !!edSortPreview;
     numInput.title = L.moveToNumber || 'Hedef sıra numarasına taşımak için düzenleyin';
     numInput.onchange = async () => {
       const val = parseInt(numInput.value, 10);
@@ -1474,9 +1547,45 @@ $('editorSearch').oninput = () => {
   clearTimeout(edDebounce);
   edDebounce = setTimeout(() => { edPage = 0; loadEditorChannels(); }, 300);
 };
-$('editorSourceSelect').onchange = () => { edPage = 0; edSelectedKeys.clear(); loadEditorChannels(); };
-$('editorCategorySelect').onchange = () => { edPage = 0; edSelectedKeys.clear(); loadEditorChannels(); };
-$('editorPageSize').onchange = () => { edPage = 0; edSelectedKeys.clear(); loadEditorChannels(); };
+$('editorSourceSelect').onchange = () => { edPage = 0; edSelectedKeys.clear(); clearSortPreview(false); loadEditorChannels(); };
+$('editorCategorySelect').onchange = () => { edPage = 0; edSelectedKeys.clear(); clearSortPreview(false); loadEditorChannels(); };
+$('editorPageSize').onchange = () => { edPage = 0; loadEditorChannels(); };
+
+$('edSortPreviewBtn').onclick = async () => {
+  const scope = $('edSortScope').value || 'all';
+  const criterion = $('edSortCriterion').value || 'name_asc';
+  if (scope === 'selected' && edSelectedKeys.size < 2) {
+    status(L.sortNeedSelection || 'Seçili kanalları sıralamak için en az 2 kanal seçin.');
+    return;
+  }
+  edSortPreview = {
+    scope,
+    criterion,
+    keys: scope === 'selected' ? Array.from(edSelectedKeys) : []
+  };
+  edPage = 0;
+  await loadEditorChannels();
+};
+
+$('edSortApplyBtn').onclick = async () => {
+  if (!edSortPreview) return;
+  try {
+    const res = await request('/command', {
+      action: 'editor_sort_apply',
+      scope: edSortPreview.scope,
+      criterion: edSortPreview.criterion,
+      keys: edSortPreview.keys
+    });
+    edSortPreview = null;
+    $('edSortPreviewBanner').hidden = true;
+    status((L.sortApplied || '%1$d kanalın yeni sırası kaydedildi.').replace('%1$d', res.changedCount || 0));
+    await loadEditorChannels();
+  } catch(e) { status(e.message); }
+};
+
+$('edSortCancelBtn').onclick = () => {
+  clearSortPreview(true);
+};
 
 $('edClearSelectionBtn').onclick = () => {
   edSelectedKeys.clear();
@@ -1699,6 +1808,7 @@ document.querySelectorAll('.filter-btn').forEach(btn => {
     edFilter = btn.dataset.filter;
     edPage = 0;
     edSelectedKeys.clear();
+    clearSortPreview(false);
     loadEditorChannels();
   };
 });
