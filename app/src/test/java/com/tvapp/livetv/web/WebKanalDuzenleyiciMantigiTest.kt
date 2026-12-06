@@ -101,4 +101,26 @@ class WebKanalDuzenleyiciMantigiTest {
         assertTrue(WebKanalDuzenleyiciMantigi.kaynakTuruEslesiyorMu("tif", LiveChannel.Source.TIF))
         assertFalse(WebKanalDuzenleyiciMantigi.kaynakTuruEslesiyorMu("iptv", LiveChannel.Source.TIF))
     }
+
+    @Test
+    fun webAdminHostCanliDegisiklikVeOynatmaDinleyicileriniCagirir() {
+        var degisimSayisi = 0
+        val oynatilanlar = mutableListOf<String>()
+        val degisimDinleyicisi: () -> Unit = { degisimSayisi++ }
+        val oynatmaDinleyicisi: (String) -> Unit = { oynatilanlar.add(it) }
+
+        WebAdminHost.veriDegisimDinleyicisiEkle(degisimDinleyicisi)
+        WebAdminHost.oynatmaDinleyicisiEkle(oynatmaDinleyicisi)
+        try {
+            WebAdminHost.veriDegisikligiBildir()
+            assertEquals(1, degisimSayisi)
+
+            assertTrue(WebAdminHost.kanalOynatmaIstegiGonder("iptv:1:ch42"))
+            assertEquals(listOf("iptv:1:ch42"), oynatilanlar)
+            assertFalse(WebAdminHost.kanalOynatmaIstegiGonder("   "))
+        } finally {
+            WebAdminHost.veriDegisimDinleyicisiKaldir(degisimDinleyicisi)
+            WebAdminHost.oynatmaDinleyicisiKaldir(oynatmaDinleyicisi)
+        }
+    }
 }

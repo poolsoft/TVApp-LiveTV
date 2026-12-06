@@ -251,7 +251,7 @@ tr.drag-over-bottom td{box-shadow:inset 0 -3px 0 #59baff!important}
             <th style="width:140px">Kategori</th>
             <th style="width:70px">Kaynak</th>
             <th style="width:120px">Durum</th>
-            <th style="width:225px;text-align:center">İşlemler</th>
+            <th style="width:270px;text-align:center">İşlemler</th>
           </tr>
         </thead>
         <tbody id="editorTableBody"></tbody>
@@ -323,6 +323,7 @@ tr.drag-over-bottom td{box-shadow:inset 0 -3px 0 #59baff!important}
           <th>Kanal Adı</th>
           <th style="width:140px">Kategori</th>
           <th style="width:120px">Durum</th>
+          <th style="width:120px;text-align:center">İşlemler</th>
         </tr>
       </thead>
       <tbody id="selTableBody"></tbody>
@@ -429,6 +430,15 @@ async function pollHealthStatus(initialProbe = false) {
       }
     }
   } catch(e) {}
+}
+
+async function playChannelOnTv(key, name) {
+  try {
+    const res = await request('/command', { action: 'play_channel', key: key });
+    const shownName = (res && res.name) || name || '';
+    const msg = (L.playingOnTv || 'TV\'de oynatılıyor: %1$s').replace('%1$s', shownName);
+    status(msg);
+  } catch(e) { status(e.message); }
 }
 
 async function startHealthCheck(payload) {
@@ -888,7 +898,7 @@ function renderSelectionTable(channels) {
   if (!channels.length) {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
-    td.colSpan = 4;
+    td.colSpan = 5;
     td.style.cssText = 'text-align:center;padding:20px;color:#a0b1bc';
     td.textContent = L.noChannelsFound || 'Kanal bulunamadı.';
     tr.append(td);
@@ -910,8 +920,9 @@ function renderSelectionTable(channels) {
     cb.style.cursor = 'pointer';
     cb.onchange = async () => {
       try {
-        await request('/command', {
+        const res = await request('/command', {
           action: 'set_channel_selection',
+          sourceId: selSourceId,
           keys: [ch.key],
           selected: cb.checked
         });
@@ -921,6 +932,9 @@ function renderSelectionTable(channels) {
         const totalPagesNow = Math.max(1, Math.ceil(selTotal / selPageSize));
         $('selPageInfo').textContent = `Sayfa ${selPage + 1} / ${totalPagesNow} (Toplam ${selTotal} · Seçili ${selSelectedTotal})`;
         $('selSelectAllPage').checked = (channels.length > 0 && channels.every(c => c.selected));
+        if (res && res.sourceAutoEnabled) {
+          status(L.sourceAutoEnabled || 'Kaynak pasifti, ana listeye ekleme için otomatik etkinleştirildi.');
+        }
         if ($('selOnlySelected').checked && !cb.checked) {
           loadSelectionPage();
         }
@@ -947,6 +961,45 @@ function renderSelectionTable(channels) {
     tdHealth.append(createHealthBadge(ch.health, ch.healthDetail));
     tr.append(tdHealth);
 
+    // Row actions: Play on TV, Single Health Check, Delete from catalog
+    const tdRowAct = document.createElement('td');
+    tdRowAct.style.textAlign = 'center';
+    const rowActWrap = document.createElement('div');
+    rowActWrap.style.display = 'inline-flex';
+    rowActWrap.style.gap = '4px';
+
+    const playBtn = document.createElement('button');
+    playBtn.className = 'btn-icon btn-select';
+    playBtn.textContent = '▶';
+    playBtn.title = L.playOnTv || 'TV\'de Oynat';
+    playBtn.onclick = () => playChannelOnTv(ch.key, ch.name);
+    rowActWrap.append(playBtn);
+
+    const checkBtn = document.createElement('button');
+    checkBtn.className = 'btn-icon';
+    checkBtn.textContent = '🩺';
+    checkBtn.title = L.checkSingle || 'Bu kanalı kontrol et';
+    checkBtn.onclick = () => startHealthCheck({ keys: [ch.key] });
+    rowActWrap.append(checkBtn);
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'btn-icon btn-delete';
+    delBtn.textContent = '🗑';
+    delBtn.title = L.deleteSingle || 'Katalogdan Sil';
+    delBtn.onclick = async () => {
+      if (!confirm(`'${ch.name}' katalogdan kalıcı olarak silinsin mi?`)) return;
+      try {
+        await request('/command', { action: 'delete_catalog_channels', keys: [ch.key] });
+        status(L.savedToast || 'Kaydedildi');
+        await loadSelectionPage();
+        poll();
+      } catch(e) { status(e.message); }
+    };
+    rowActWrap.append(delBtn);
+
+    tdRowAct.append(rowActWrap);
+    tr.append(tdRowAct);
+
     tbody.append(tr);
   });
 }
@@ -956,11 +1009,15 @@ $('selSelectAllPage').onchange = async () => {
   const target = $('selSelectAllPage').checked;
   const keys = currentSelChannels.map(c => c.key);
   try {
-    await request('/command', {
+    const res = await request('/command', {
       action: 'set_channel_selection',
+      sourceId: selSourceId,
       keys: keys,
       selected: target
     });
+    if (res && res.sourceAutoEnabled) {
+      status(L.sourceAutoEnabled || 'Kaynak pasifti, ana listeye ekleme için otomatik etkinleştirildi.');
+    }
     await loadSelectionPage();
     poll();
   } catch(e) {
@@ -994,7 +1051,8 @@ $('selAllBtn').onclick = async () => {
       healthFilter: $('selHealthFilter').value || 'all',
       selected: true
     });
-    status(`${res.count || 0} kanal ana listeye eklendi`);
+    const suffix = res && res.sourceAutoEnabled ? (' · ' + (L.sourceAutoEnabled || 'Kaynak otomatik etkinleştirildi')) : '';
+    status(`${res.count || 0} kanal ana listeye eklendi${suffix}`);
     await loadSelectionPage();
     poll();
   } catch(e) { status(e.message); }
@@ -1276,6 +1334,23 @@ function renderEditorTable(channels) {
     const actWrap = document.createElement('div');
     actWrap.style.display = 'inline-flex';
     actWrap.style.gap = '4px';
+
+    // Play on TV
+    const edPlayBtn = document.createElement('button');
+    edPlayBtn.className = 'btn-icon btn-select';
+    edPlayBtn.textContent = '▶';
+    edPlayBtn.title = L.playOnTv || 'TV\'de Oynat';
+    edPlayBtn.onclick = () => playChannelOnTv(ch.key, ch.name);
+    actWrap.append(edPlayBtn);
+
+    if (ch.isIptv) {
+      const edCheckBtn = document.createElement('button');
+      edCheckBtn.className = 'btn-icon';
+      edCheckBtn.textContent = '🩺';
+      edCheckBtn.title = L.checkSingle || 'Bu kanalı kontrol et';
+      edCheckBtn.onclick = () => startHealthCheck({ keys: [ch.key] });
+      actWrap.append(edCheckBtn);
+    }
 
     // Quick up/down move (same as ChannelEditorActivity moveChannel)
     const upBtn = document.createElement('button');

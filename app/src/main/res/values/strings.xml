@@ -1094,4 +1094,9 @@
     <string name="web_selected_count">%1$d seçili</string>
     <string name="web_clear_selection">Seçimi Temizle</string>
     <string name="web_drag_hint">☰ tutamacından sürükleyin veya sıra numarası yazın (çoklu seçim blok taşınır)</string>
+    <string name="web_play_on_tv">TV\'de Oynat</string>
+    <string name="web_check_single">Bu kanalı kontrol et</string>
+    <string name="web_delete_single">Katalogdan Sil</string>
+    <string name="web_playing_on_tv">TV\'de oynatılıyor: %1$s</string>
+    <string name="web_source_auto_enabled">Kaynak otomatik etkinleştirildi</string>
 </resources>

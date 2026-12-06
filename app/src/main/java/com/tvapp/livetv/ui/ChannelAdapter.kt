@@ -42,7 +42,7 @@ class ChannelAdapter(
     }
     private var rowOptions = ChannelRowOptions()
     private var showIptvMembership = false
-    private var selectedId: Long? = null
+    private var selectedSourceKey: String? = null
     private var lastFocusedPosition: Int = RecyclerView.NO_POSITION
     private val prefetchHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var pendingPrefetchRunnable: Runnable? = null
@@ -52,9 +52,25 @@ class ChannelAdapter(
     private var programTickJob: Job? = null
     private var programTickScope: CoroutineScope? = null
 
+    init {
+        setHasStableIds(true)
+    }
+
+    override fun getItemId(position: Int): Long {
+        val anahtar = channels.getOrNull(position)?.sourceKey ?: return RecyclerView.NO_ID
+        return stabilKimlikUret(anahtar)
+    }
+
     fun submitList(items: List<LiveChannel>) {
         programBoundPositions.clear()
         val previous = channels.toList()
+        if (previous.isEmpty() || items.isEmpty() || maxOf(previous.size, items.size) > DIFF_ESIK_SAYISI) {
+            channels.clear()
+            channels.addAll(items)
+            rebuildChannelIndex()
+            notifyDataSetChanged()
+            return
+        }
         val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize() = previous.size
             override fun getNewListSize() = items.size
@@ -82,16 +98,16 @@ class ChannelAdapter(
     }
 
     fun select(sourceKey: String) {
-        val oldId = selectedId
-        val channel = channels.firstOrNull { it.sourceKey == sourceKey } ?: return
-        if (oldId == channel.id) return
-        selectedId = channel.id
-        oldId?.let { id ->
-            val oldIndex = channels.indexOfFirst { it.id == id }
-            if (oldIndex >= 0) notifyItemChanged(oldIndex, PAYLOAD_SELECTION)
+        val eskiAnahtar = selectedSourceKey
+        if (eskiAnahtar == sourceKey) return
+        val yeniIndeks = channelIndexBySourceKey[sourceKey] ?: return
+        selectedSourceKey = sourceKey
+        eskiAnahtar?.let { anahtar ->
+            channelIndexBySourceKey[anahtar]?.let { eskiIndeks ->
+                notifyItemChanged(eskiIndeks, PAYLOAD_SELECTION)
+            }
         }
-        val newIndex = channels.indexOfFirst { it.sourceKey == sourceKey }
-        if (newIndex >= 0) notifyItemChanged(newIndex, PAYLOAD_SELECTION)
+        notifyItemChanged(yeniIndeks, PAYLOAD_SELECTION)
     }
 
     /** Starts a 60-second tick that re-binds only rows showing a program
@@ -319,21 +335,25 @@ class ChannelAdapter(
             channelHiddenIcon.visibility = View.GONE
             channelFavoriteIcon.visibility = View.GONE
             bindProgram(channel, program)
-            val fallbackLogo = if (channel.isRadioChannel()) {
-                R.drawable.ic_radio
+            if (rowOptions.showLogo) {
+                channelLogo.visibility = View.VISIBLE
+                val fallbackLogo = if (channel.isRadioChannel()) {
+                    R.drawable.ic_radio
+                } else {
+                    R.drawable.ic_tv
+                }
+                if (channel.source == LiveChannel.Source.IPTV) {
+                    ChannelLogoLoader.load(channelLogo, channel.logoUrl, fallbackLogo)
+                } else {
+                    ChannelLogoLoader.load(
+                        channelLogo,
+                        TvContract.buildChannelLogoUri(channel.id),
+                        fallbackLogo,
+                    )
+                }
             } else {
-                R.drawable.ic_tv
+                channelLogo.visibility = View.GONE
             }
-            if (channel.source == LiveChannel.Source.IPTV) {
-                ChannelLogoLoader.load(channelLogo, channel.logoUrl, fallbackLogo)
-            } else {
-                ChannelLogoLoader.load(
-                    channelLogo,
-                    TvContract.buildChannelLogoUri(channel.id),
-                    fallbackLogo,
-                )
-            }
-            channelLogo.visibility = if (rowOptions.showLogo) View.VISIBLE else View.GONE
             channelProgram.visibility = if (rowOptions.showProgram) View.VISIBLE else View.GONE
             programProgress.visibility = if (rowOptions.showProgress) View.VISIBLE else View.GONE
             sourceBadge.visibility = View.GONE
@@ -357,7 +377,7 @@ class ChannelAdapter(
         }
 
         fun bindSelection(channel: LiveChannel) {
-            val isSelected = channel.id == selectedId
+            val isSelected = channel.sourceKey == selectedSourceKey
             binding.root.isSelected = isSelected
             binding.channelPlayingIndicator.visibility = if (isSelected) View.VISIBLE else View.INVISIBLE
         }
@@ -391,12 +411,14 @@ class ChannelAdapter(
                 // Direction-aware window: nearest rows first so the next focused row's
                 // logo is almost always in cache. TIF logos resolve from the system
                 // cache instantly; only IPTV URLs hit the network.
+                val baslangic = (position - PREFETCH_YARICAP).coerceAtLeast(0)
+                val bitis = (position + PREFETCH_YARICAP).coerceAtMost(channels.lastIndex)
                 val nearestFirst: Sequence<LiveChannel> = if (movingUp) {
-                    (position - 1 downTo 0).asSequence().map { channels[it] } +
-                        channels.asSequence().drop(position + 1)
+                    (position - 1 downTo baslangic).asSequence().map { channels[it] } +
+                        ((position + 1)..bitis).asSequence().map { channels[it] }
                 } else {
-                    channels.asSequence().drop(position + 1) +
-                        (position - 1 downTo 0).asSequence().map { channels[it] }
+                    ((position + 1)..bitis).asSequence().map { channels[it] } +
+                        (position - 1 downTo baslangic).asSequence().map { channels[it] }
                 }
                 val candidates = nearestFirst
                     .map { candidate ->
@@ -423,6 +445,16 @@ class ChannelAdapter(
         const val COLOR_HEALTH_TIMEOUT = 0xFFFFD43B.toInt()
         const val PROGRAM_TICK_MILLIS = 60_000L
         const val PREFETCH_DEBOUNCE_MILLIS = 150L
+        const val DIFF_ESIK_SAYISI = 400
+        const val PREFETCH_YARICAP = 16
+
+        fun stabilKimlikUret(anahtar: String): Long {
+            var ozet = -3750763034362895579L // FNV-1a 64-bit offset basis
+            for (i in anahtar.indices) {
+                ozet = (ozet xor anahtar[i].code.toLong()) * 1099511628211L
+            }
+            return ozet
+        }
     }
 }
 

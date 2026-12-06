@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Uygulama acik kaldigi surece yerel agda surekli web yonetim sunucusunu yonetir.
@@ -17,6 +18,8 @@ import kotlinx.coroutines.launch
 object WebAdminHost {
     internal val operationGate = IptvOperationGate()
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val veriDegisimDinleyicileri = CopyOnWriteArrayList<() -> Unit>()
+    private val oynatmaIstekDinleyicileri = CopyOnWriteArrayList<(String) -> Unit>()
     private var webManager: IptvWebManager? = null
     private var startJob: Job? = null
     private var activeUrl: String? = null
@@ -101,5 +104,35 @@ object WebAdminHost {
 
     fun setUiListener(listener: ((busy: Boolean, message: String, changed: Boolean) -> Unit)?) {
         uiListener = listener
+    }
+
+    fun veriDegisimDinleyicisiEkle(dinleyici: () -> Unit) {
+        veriDegisimDinleyicileri.addIfAbsent(dinleyici)
+    }
+
+    fun veriDegisimDinleyicisiKaldir(dinleyici: () -> Unit) {
+        veriDegisimDinleyicileri.remove(dinleyici)
+    }
+
+    fun veriDegisikligiBildir() {
+        veriDegisimDinleyicileri.forEach { dinleyici ->
+            runCatching { dinleyici() }
+        }
+    }
+
+    fun oynatmaDinleyicisiEkle(dinleyici: (String) -> Unit) {
+        oynatmaIstekDinleyicileri.addIfAbsent(dinleyici)
+    }
+
+    fun oynatmaDinleyicisiKaldir(dinleyici: (String) -> Unit) {
+        oynatmaIstekDinleyicileri.remove(dinleyici)
+    }
+
+    fun kanalOynatmaIstegiGonder(sourceKey: String): Boolean {
+        if (sourceKey.isBlank() || oynatmaIstekDinleyicileri.isEmpty()) return false
+        oynatmaIstekDinleyicileri.forEach { dinleyici ->
+            runCatching { dinleyici(sourceKey) }
+        }
+        return true
     }
 }

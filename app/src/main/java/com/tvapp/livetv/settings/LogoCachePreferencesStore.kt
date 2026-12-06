@@ -23,6 +23,7 @@ class LogoCachePreferencesStore(context: Context) {
             .putBoolean(KEY_ENABLED, value.enabled)
             .putInt(KEY_MAXIMUM_MEGABYTES, value.maximumMegabytes)
             .apply()
+        com.tvapp.livetv.image.ChannelLogoLoader.invalidate()
     }
 
     private companion object {

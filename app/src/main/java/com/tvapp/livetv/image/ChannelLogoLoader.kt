@@ -17,7 +17,7 @@ import com.tvapp.livetv.platform.resourcePolicyFor
 import com.tvapp.livetv.settings.LogoCachePreferencesStore
 
 object ChannelLogoLoader {
-    private var holder: LoaderHolder? = null
+    @Volatile private var holder: LoaderHolder? = null
     private var configuredPolicy: DeviceResourcePolicy? = null
     private val failedRequests = FailedLogoTracker()
 
@@ -103,44 +103,39 @@ object ChannelLogoLoader {
             .sumOf { it.length() }
     }.getOrDefault(0L)
 
-    @Synchronized
     private fun loader(context: Context): LoaderHolder {
-        val appContext = context.applicationContext
-        val preferences = LogoCachePreferencesStore(appContext).load()
-        val policy = configuredPolicy ?: resourcePolicyFor(DeviceCapabilitiesSession.get(appContext))
-            .also { configuredPolicy = it }
-        val effectiveMaximumMegabytes = minOf(
-            preferences.maximumMegabytes,
-            policy.maximumLogoDiskMegabytes,
-        )
-        holder?.takeIf {
-            it.diskEnabled == preferences.enabled &&
-                it.maximumMegabytes == effectiveMaximumMegabytes &&
-                it.memoryPercent == policy.logoMemoryPercent &&
-                it.prefetchCount == policy.logoPrefetchCount
-        }?.let { return it }
-        holder?.loader?.shutdown()
-        val loader = ImageLoader.Builder(appContext)
-            .memoryCache {
-                MemoryCache.Builder(appContext)
-                    .maxSizePercent(policy.logoMemoryPercent)
-                    .build()
-            }
-            .diskCache {
-                DiskCache.Builder()
-                    .directory(logoCacheDirectory(appContext))
-                    .maxSizeBytes(effectiveMaximumMegabytes * 1_024L * 1_024L)
-                    .build()
-            }
-            .build()
-        return LoaderHolder(
-            loader,
-            preferences.enabled,
-            effectiveMaximumMegabytes,
-            policy.logoMemoryPercent,
-            policy.logoPrefetchCount,
-        )
-            .also { holder = it }
+        holder?.let { return it }
+        return synchronized(this) {
+            holder?.let { return@synchronized it }
+            val appContext = context.applicationContext
+            val preferences = LogoCachePreferencesStore(appContext).load()
+            val policy = configuredPolicy ?: resourcePolicyFor(DeviceCapabilitiesSession.get(appContext))
+                .also { configuredPolicy = it }
+            val effectiveMaximumMegabytes = minOf(
+                preferences.maximumMegabytes,
+                policy.maximumLogoDiskMegabytes,
+            )
+            val loader = ImageLoader.Builder(appContext)
+                .memoryCache {
+                    MemoryCache.Builder(appContext)
+                        .maxSizePercent(policy.logoMemoryPercent)
+                        .build()
+                }
+                .diskCache {
+                    DiskCache.Builder()
+                        .directory(logoCacheDirectory(appContext))
+                        .maxSizeBytes(effectiveMaximumMegabytes * 1_024L * 1_024L)
+                        .build()
+                }
+                .build()
+            LoaderHolder(
+                loader,
+                preferences.enabled,
+                effectiveMaximumMegabytes,
+                policy.logoMemoryPercent,
+                policy.logoPrefetchCount,
+            ).also { holder = it }
+        }
     }
 
     private fun logoCacheDirectory(context: Context) = context.cacheDir.resolve("channel-logos")

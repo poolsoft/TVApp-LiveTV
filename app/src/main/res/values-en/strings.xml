@@ -1094,4 +1094,9 @@
     <string name="web_selected_count">%1$d selected</string>
     <string name="web_clear_selection">Clear Selection</string>
     <string name="web_drag_hint">Drag ☰ handle or edit number (multi-selection moves as a block)</string>
+    <string name="web_play_on_tv">Play on TV</string>
+    <string name="web_check_single">Check this channel</string>
+    <string name="web_delete_single">Delete from Catalog</string>
+    <string name="web_playing_on_tv">Playing on TV: %1$s</string>
+    <string name="web_source_auto_enabled">Source automatically enabled</string>
 </resources>

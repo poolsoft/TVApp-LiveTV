@@ -275,6 +275,7 @@ class MainActivity : TvRemoteActivity() {
     private var blackScreenActive = false
     private var channels: List<LiveChannel> = emptyList()
     private var normalPanelChannels: List<LiveChannel> = emptyList()
+    private var normalPanelIndeksHaritasi: Map<String, Int> = emptyMap()
     private val currentPrograms = mutableMapOf<String, ProgramSummary>()
     private var currentChannel: LiveChannel? = null
     private var pendingTuneStartedAt = 0L
@@ -500,6 +501,30 @@ class MainActivity : TvRemoteActivity() {
     }
     private var blackoutTimeoutJob: Job? = null
     private var tifRecoveryJob: Job? = null
+    private var webDegisimJob: Job? = null
+    private var webDegisikligiBekliyor = false
+    private val webVeriDegisimDinleyicisi: () -> Unit = {
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                webDegisikligiBekliyor = true
+                return@runOnUiThread
+            }
+            webDegisikligiBekliyor = false
+            webDegisimJob?.cancel()
+            webDegisimJob = lifecycleScope.launch {
+                delay(250L)
+                if (!isDestroyed && ::repository.isInitialized) {
+                    loadChannels(preserveCurrentPlayback = true)
+                }
+            }
+        }
+    }
+    private val webOynatmaDinleyicisi: (String) -> Unit = { sourceKey ->
+        runOnUiThread {
+            if (!isDestroyed) webtenKanalOynat(sourceKey)
+        }
+    }
     private val healthStoreListener: (com.tvapp.livetv.web.StreamHealthResult) -> Unit = { result ->
         runOnUiThread {
             if (!isDestroyed && ::adapter.isInitialized) {
@@ -660,6 +685,8 @@ class MainActivity : TvRemoteActivity() {
         vodHost = com.tvapp.livetv.main.VodHost(lifecycleScope, vodHostEnv)
         osdCoordinator = OsdCoordinator(::renderPlaybackUiState)
         com.tvapp.livetv.web.IptvChannelHealthStore.addListener(healthStoreListener)
+        com.tvapp.livetv.web.WebAdminHost.veriDegisimDinleyicisiEkle(webVeriDegisimDinleyicisi)
+        com.tvapp.livetv.web.WebAdminHost.oynatmaDinleyicisiEkle(webOynatmaDinleyicisi)
         lifecycleScope.launch {
             com.tvapp.livetv.web.IptvChannelHealthStore.ensureLoaded(this@MainActivity)
             if (::adapter.isInitialized) {
@@ -2284,7 +2311,7 @@ class MainActivity : TvRemoteActivity() {
         val last = layoutManager.findLastVisibleItemPosition().takeIf { it >= first } ?: return
         val list = panelChannels()
         val centerKey = focusedListSourceKey?.takeIf { key ->
-            list.any { it.sourceKey == key }
+            panelIndeksBul(list, key) >= 0
         } ?: list.getOrNull((first + last) / 2)?.sourceKey ?: return
         loadProgramWindow(centerKey, 0L)
     }
@@ -2342,10 +2369,18 @@ class MainActivity : TvRemoteActivity() {
     private fun programWindow(centerSourceKey: String?): List<LiveChannel> {
         val list = panelChannels()
         if (list.isEmpty()) return emptyList()
-        val center = list.indexOfFirst { it.sourceKey == centerSourceKey }.takeIf { it >= 0 } ?: 0
+        val center = panelIndeksBul(list, centerSourceKey).takeIf { it >= 0 } ?: 0
         val start = (center - EPG_LIST_WINDOW_RADIUS).coerceAtLeast(0)
         val endExclusive = (center + EPG_LIST_WINDOW_RADIUS + 1).coerceAtMost(list.size)
         return list.subList(start, endExclusive)
+    }
+
+    private fun panelIndeksBul(list: List<LiveChannel>, sourceKey: String?): Int {
+        if (sourceKey == null) return -1
+        if (channelPanelContent != ChannelPanelContent.IPTV_LIBRARY) {
+            return normalPanelIndeksHaritasi[sourceKey] ?: -1
+        }
+        return list.indexOfFirst { it.sourceKey == sourceKey }
     }
 
     private fun updateCachedProgram(sourceKey: String, program: ProgramSummary?) {
@@ -5653,8 +5688,12 @@ class MainActivity : TvRemoteActivity() {
         updateChannelActionLabels()
         normalPanelChannels = buildNormalPanelChannels()
         val filtered = normalPanelChannels
-        currentChannel = filtered.firstOrNull { it.sourceKey == currentChannel?.sourceKey }
-            ?: currentChannel
+        normalPanelIndeksHaritasi = HashMap<String, Int>(filtered.size * 2).apply {
+            filtered.forEachIndexed { idx, ch -> put(ch.sourceKey, idx) }
+        }
+        currentChannel = currentChannel?.sourceKey?.let { key ->
+            normalPanelIndeksHaritasi[key]?.let { filtered.getOrNull(it) }
+        } ?: currentChannel
         adapter.submitList(filtered)
         adapter.submitPrograms(currentPrograms)
         currentChannel?.let { adapter.select(it.sourceKey) }
@@ -6253,7 +6292,7 @@ class MainActivity : TvRemoteActivity() {
             }
             return
         }
-        val index = visibleChannels.indexOfFirst { it.sourceKey == sourceKey }
+        val index = panelIndeksBul(visibleChannels, sourceKey)
             .takeIf { it >= 0 } ?: 0
         binding.channelList.scrollToPosition(index)
         binding.channelList.post {
@@ -6929,6 +6968,9 @@ class MainActivity : TvRemoteActivity() {
 
     override fun onDestroy() {
         com.tvapp.livetv.web.IptvChannelHealthStore.removeListener(healthStoreListener)
+        com.tvapp.livetv.web.WebAdminHost.veriDegisimDinleyicisiKaldir(webVeriDegisimDinleyicisi)
+        com.tvapp.livetv.web.WebAdminHost.oynatmaDinleyicisiKaldir(webOynatmaDinleyicisi)
+        webDegisimJob?.cancel()
         saveCurrentIptvResumePosition()
         if (::debugLog.isInitialized) {
             debugLog.recordDebug(
@@ -7008,6 +7050,37 @@ class MainActivity : TvRemoteActivity() {
                     }
                 }
             }
+        }
+    }
+
+    private fun webtenKanalOynat(sourceKey: String) {
+        if (sourceKey.isBlank()) return
+        if (vodMode) vodMode = false
+        val listede = normalPanelIndeksHaritasi[sourceKey]?.let { normalPanelChannels.getOrNull(it) }
+            ?: channels.firstOrNull { it.sourceKey == sourceKey }
+        if (listede != null) {
+            selectChannel(listede)
+            showInfoBar()
+            return
+        }
+        lifecycleScope.launch {
+            val cozulen = withContext(Dispatchers.IO) {
+                iptvRepository.channel(sourceKey)?.let { iptvRepository.withSourceHeaders(it) }
+                    ?: repository.channels(includeHidden = true).getOrNull()
+                        ?.firstOrNull { it.sourceKey == sourceKey }
+            }
+            if (cozulen != null && !isDestroyed) {
+                selectChannel(cozulen)
+                showInfoBar()
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (webDegisikligiBekliyor && ::repository.isInitialized) {
+            webDegisikligiBekliyor = false
+            loadChannels(preserveCurrentPlayback = true)
         }
     }
 

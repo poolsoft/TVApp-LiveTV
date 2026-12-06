@@ -81,7 +81,10 @@ object ChannelListRules {
             !includeAlphabet || alphabetLetter == null ||
                 AlphabetJump.letter(channel.displayName) == alphabetLetter
         }
-        .mapIndexed { index, channel -> channel.copy(displayNumber = (index + 1).toString()) }
+        .mapIndexed { index, channel ->
+            val beklenenNo = (index + 1).toString()
+            if (channel.displayNumber == beklenenNo) channel else channel.copy(displayNumber = beklenenNo)
+        }
         .toList()
 
     /**
@@ -91,7 +94,10 @@ object ChannelListRules {
     fun filterByAlphabet(channels: List<LiveChannel>, letter: String?): List<LiveChannel> =
         channels
             .filter { letter == null || AlphabetJump.letter(it.displayName) == letter }
-            .mapIndexed { index, channel -> channel.copy(displayNumber = (index + 1).toString()) }
+            .mapIndexed { index, channel ->
+                val beklenenNo = (index + 1).toString()
+                if (channel.displayNumber == beklenenNo) channel else channel.copy(displayNumber = beklenenNo)
+            }
 
     /**
      * "Devam edenler" listesi: kaynak + VOD filtresi, arama ve gorunen siraya
@@ -106,7 +112,10 @@ object ChannelListRules {
         channels
             .filter { it.inputId == "iptv:$sourceId" && it.iptvContentType == "VOD" }
             .filter { matchesSearch(it, normalizedQuery) }
-            .mapIndexed { index, channel -> channel.copy(displayNumber = (index + 1).toString()) }
+            .mapIndexed { index, channel ->
+                val beklenenNo = (index + 1).toString()
+                if (channel.displayNumber == beklenenNo) channel else channel.copy(displayNumber = beklenenNo)
+            }
 
     /** Alfabe rayi icin harf listesi ve ray hedefleri. */
     data class AlphabetRailPlan(

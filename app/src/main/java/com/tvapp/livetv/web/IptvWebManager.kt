@@ -1,7 +1,9 @@
 package com.tvapp.livetv.web
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import com.tvapp.livetv.MainActivity
 import com.tvapp.livetv.R
 import com.tvapp.livetv.data.IptvImportProgress
 import com.tvapp.livetv.data.IptvImportStage
@@ -152,7 +154,7 @@ internal class IptvWebManager(
                     repository.setSourceEnabled(id, !targetSource.enabled)
                     sources = repository.sources()
                 }
-                onState(false, message, true)
+                degisiklikBildir()
                 return WebReply(200, JSONObject().put("success", true).put("enabled", !targetSource.enabled).toString())
             }
             return WebReply(404, JSONObject().put("error", "Source not found").toString())
@@ -223,15 +225,61 @@ internal class IptvWebManager(
         if (action == "set_channel_selection") {
             sessionTimeout.touch()
             val selected = data.optBoolean("selected", true)
+            val sourceId = data.optLong("sourceId", -1L)
             val keys = jsonAnahtarListesi(data.optJSONArray("keys"))
+            var kaynakOtomatikAktifEdildi = false
             if (keys.isNotEmpty()) {
                 withContext(Dispatchers.IO) {
                     repository.setChannelsSelected(keys, selected)
+                    if (selected) {
+                        kaynakOtomatikAktifEdildi = secilenKaynagiGerekirseEtkinlestir(sourceId, keys)
+                    }
                     sources = repository.sources()
                 }
-                onState(false, message, true)
+                degisiklikBildir()
             }
-            return WebReply(200, JSONObject().put("success", true).put("count", keys.size).toString())
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("success", true)
+                    .put("count", keys.size)
+                    .put("sourceAutoEnabled", kaynakOtomatikAktifEdildi)
+                    .toString(),
+            )
+        }
+        if (action == "play_channel") {
+            sessionTimeout.touch()
+            val key = data.optString("key").trim()
+            if (key.isBlank()) return WebReply(400, JSONObject().put("success", false).toString())
+            val kanalAdi = withContext(Dispatchers.IO) {
+                repository.channel(key)?.displayName
+                    ?: channelRepository.channels(includeHidden = true)
+                        .getOrElse { emptyList() }
+                        .firstOrNull { it.sourceKey == key }
+                        ?.displayName
+            } ?: return WebReply(404, JSONObject().put("success", false).put("error", "Channel not found").toString())
+
+            val canliIletildi = WebAdminHost.kanalOynatmaIstegiGonder(key)
+            if (!canliIletildi) {
+                runCatching {
+                    val intent = Intent(context, MainActivity::class.java).apply {
+                        setData(Uri.parse("tvapp://channel?sourceKey=${Uri.encode(key)}"))
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP,
+                        )
+                    }
+                    context.startActivity(intent)
+                }
+            }
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("success", true)
+                    .put("name", kanalAdi)
+                    .toString(),
+            )
         }
         if (action == "delete_catalog_channels") {
             sessionTimeout.touch()
@@ -267,7 +315,7 @@ internal class IptvWebManager(
                     count
                 }
             } else 0
-            if (deleted > 0) onState(false, message, true)
+            if (deleted > 0) degisiklikBildir()
             return WebReply(200, JSONObject().put("success", true).put("deleted", deleted).toString())
         }
         if (action == "editor_reorder") {
@@ -298,7 +346,7 @@ internal class IptvWebManager(
                 channelRepository.replaceOrder(yeniSira)
                 true
             }
-            if (moved) onState(false, message, true)
+            if (moved) degisiklikBildir()
             return WebReply(200, JSONObject().put("success", moved).toString())
         }
         if (action == "editor_move_to_number") {
@@ -319,7 +367,7 @@ internal class IptvWebManager(
                 channelRepository.moveChannelsToNumber(tasinacakAnahtarlar, guvenliNumara, mevcutSira)
                 true
             }
-            if (moved) onState(false, message, true)
+            if (moved) degisiklikBildir()
             return WebReply(200, JSONObject().put("success", moved).toString())
         }
         if (action == "editor_move_step") {
@@ -340,7 +388,7 @@ internal class IptvWebManager(
                 channelRepository.replaceOrder(yeniSira)
                 true
             }
-            if (moved) onState(false, message, true)
+            if (moved) degisiklikBildir()
             return WebReply(200, JSONObject().put("success", moved).toString())
         }
         if (action == "health_check_start") {
@@ -472,6 +520,7 @@ internal class IptvWebManager(
             val selectedOnly = data.optBoolean("selectedOnly", false)
             val healthFilter = data.optString("healthFilter", "all")
             val selected = data.optBoolean("selected", true)
+            var kaynakOtomatikAktifEdildi = false
             val count = withContext(Dispatchers.IO) {
                 val affected = if (healthFilter == "all" && !selectedOnly) {
                     repository.setFilteredChannelsSelected(sourceId, category, query, selected)
@@ -488,11 +537,21 @@ internal class IptvWebManager(
                     }
                     hedefler.size
                 }
+                if (selected && affected > 0) {
+                    kaynakOtomatikAktifEdildi = secilenKaynagiGerekirseEtkinlestir(sourceId, emptyList())
+                }
                 sources = repository.sources()
                 affected
             }
-            onState(false, message, true)
-            return WebReply(200, JSONObject().put("success", true).put("count", count).toString())
+            degisiklikBildir()
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("success", true)
+                    .put("count", count)
+                    .put("sourceAutoEnabled", kaynakOtomatikAktifEdildi)
+                    .toString(),
+            )
         }
         if (action == "editor_categories") {
             sessionTimeout.touch()
@@ -615,7 +674,7 @@ internal class IptvWebManager(
                     sources = repository.sources()
                 }
             }
-            onState(false, message, true)
+            degisiklikBildir()
             return WebReply(200, JSONObject().put("success", true).toString())
         }
         if (action == "editor_batch_update") {
@@ -675,7 +734,7 @@ internal class IptvWebManager(
                         affectedCount = iptvAnahtarlari.size
                     }
                 }
-                onState(false, message, true)
+                degisiklikBildir()
             }
             return WebReply(200, JSONObject().put("success", true).put("count", affectedCount).toString())
         }
@@ -727,6 +786,7 @@ internal class IptvWebManager(
                     sessionTimeout.touch()
                     operationGate.release()
                     onState(false, message, changed)
+                    if (changed) WebAdminHost.veriDegisikligiBildir()
                 }
             }
             WebReply(202)
@@ -820,6 +880,34 @@ internal class IptvWebManager(
             }
         }
         return context.getString(R.string.iptv_source_bulk_import_complete, successCount)
+    }
+
+    private fun degisiklikBildir() {
+        onState(false, message, true)
+        WebAdminHost.veriDegisikligiBildir()
+    }
+
+    private suspend fun secilenKaynagiGerekirseEtkinlestir(
+        sourceId: Long,
+        keys: List<String>,
+    ): Boolean {
+        val guncelKaynaklar = repository.sources()
+        val hedefKaynakIdleri = buildSet {
+            if (sourceId > 0L) add(sourceId)
+            if (isEmpty() && keys.isNotEmpty()) {
+                val ilkKanal = repository.channel(keys.first())
+                ilkKanal?.inputId?.removePrefix("iptv:")?.toLongOrNull()?.let(::add)
+            }
+        }
+        var etkinlestirildi = false
+        for (id in hedefKaynakIdleri) {
+            val kaynak = guncelKaynaklar.firstOrNull { it.source.id == id }?.source ?: continue
+            if (!kaynak.enabled) {
+                repository.setSourceEnabled(id, true)
+                etkinlestirildi = true
+            }
+        }
+        return etkinlestirildi
     }
 
     private data class KaynakSayfaSonucu(
@@ -954,6 +1042,11 @@ internal class IptvWebManager(
             "selectedCount" to R.string.web_selected_count,
             "clearSelection" to R.string.web_clear_selection,
             "dragHint" to R.string.web_drag_hint,
+            "playOnTv" to R.string.web_play_on_tv,
+            "checkSingle" to R.string.web_check_single,
+            "deleteSingle" to R.string.web_delete_single,
+            "playingOnTv" to R.string.web_playing_on_tv,
+            "sourceAutoEnabled" to R.string.web_source_auto_enabled,
         )
         private const val MAX_HEALTH_CHECK_KEYS = 1000
         private const val KATALOG_TARAMA_SAYFA_BOYUTU = 2000
