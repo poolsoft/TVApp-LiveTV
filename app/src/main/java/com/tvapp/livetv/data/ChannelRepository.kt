@@ -89,7 +89,8 @@ class ChannelRepository(context: Context) {
                 channelDao.upsertChannels(changed)
             }
         }
-        val merged = ChannelMerger.merge(source, synchronized, includeHidden)
+        val groupNames = channelDao.getGroups().associate { it.id to it.name }
+        val merged = ChannelMerger.merge(source, synchronized, includeHidden, groupNames)
         if (merged.isNotEmpty()) {
             cachedChannels = merged
         }
@@ -201,6 +202,86 @@ class ChannelRepository(context: Context) {
             val reordered = ChannelOrderer.moveToPosition(currentOrder, sourceKeys, startNumber)
             persistOrder(reordered)
         }
+
+    suspend fun tkgsKategorileriniAta(sadeceBosOlanlar: Boolean = false): Int {
+        val tumKanallar = channels(includeHidden = true, includeTif = true).getOrElse { emptyList() }
+        val uyduKanallari = tumKanallar.filter { it.source == LiveChannel.Source.TIF }
+        if (uyduKanallari.isEmpty()) return 0
+
+        return database.withTransaction {
+            val grupHaritasi = mutableMapOf<String, Long>()
+            val mevcutGruplar = channelDao.getGroups()
+            mevcutGruplar.forEach { grupHaritasi[it.name] = it.id }
+
+            var sonrakiGrupSira = (mevcutGruplar.maxOfOrNull { it.sortOrder } ?: 0) + 1
+            for (kat in TkgsKategori.entries) {
+                if (kat.grupAdi !in grupHaritasi) {
+                    val yeniId = channelDao.insertGroup(
+                        com.tvapp.livetv.data.local.ChannelGroupEntity(
+                            name = kat.grupAdi,
+                            sortOrder = sonrakiGrupSira++,
+                        ),
+                    )
+                    grupHaritasi[kat.grupAdi] = yeniId
+                }
+            }
+
+            var atanan = 0
+            for (kanal in uyduKanallari) {
+                if (sadeceBosOlanlar && kanal.groupId != null) continue
+                val kategori = TkgsSiralayici.kategoriBelirle(kanal)
+                val grupId = grupHaritasi[kategori.grupAdi] ?: continue
+                if (kanal.groupId != grupId) {
+                    channelDao.setGroup(kanal.sourceKey, grupId)
+                }
+                atanan++
+            }
+            atanan
+        }
+    }
+
+    suspend fun tkgsIlkKurulumSirasiUygula(): Int {
+        tkgsKategorileriniAta(sadeceBosOlanlar = false)
+        val tumKanallar = channels(includeHidden = true, includeTif = true).getOrElse { emptyList() }
+        val uyduSayisi = tumKanallar.count { it.source == LiveChannel.Source.TIF }
+        if (uyduSayisi == 0) return 0
+        val yeniSira = TkgsSiralayici.ilkKurulumSirasiOlustur(tumKanallar)
+        replaceOrder(yeniSira)
+        return uyduSayisi
+    }
+
+    suspend fun tkgsSablonuIceAktar(jsonMetni: String): Int {
+        val tumKanallar = channels(includeHidden = true, includeTif = true).getOrElse { emptyList() }
+        val sonuc = TkgsSiralayici.sablonJsonUygula(tumKanallar, jsonMetni)
+        if (sonuc.eslesenSayisi <= 0) return 0
+
+        database.withTransaction {
+            val grupHaritasi = mutableMapOf<String, Long>()
+            val mevcutGruplar = channelDao.getGroups()
+            mevcutGruplar.forEach { grupHaritasi[it.name] = it.id }
+            var sonrakiSira = (mevcutGruplar.maxOfOrNull { it.sortOrder } ?: 0) + 1
+
+            sonuc.kategoriHaritasi.values.distinct().forEach { grupAdi ->
+                if (grupAdi !in grupHaritasi) {
+                    val id = channelDao.insertGroup(
+                        com.tvapp.livetv.data.local.ChannelGroupEntity(
+                            name = grupAdi,
+                            sortOrder = sonrakiSira++,
+                        ),
+                    )
+                    grupHaritasi[grupAdi] = id
+                }
+            }
+
+            persistOrder(sonuc.yeniSira)
+            sonuc.gizliHaritasi.forEach { (key, hidden) -> channelDao.setHidden(key, hidden) }
+            sonuc.favoriHaritasi.forEach { (key, fav) -> channelDao.setFavorite(key, fav) }
+            sonuc.kategoriHaritasi.forEach { (key, grupAdi) ->
+                grupHaritasi[grupAdi]?.let { grupId -> channelDao.setGroup(key, grupId) }
+            }
+        }
+        return sonuc.eslesenSayisi
+    }
 
     private suspend fun persistOrder(sourceKeys: List<String>) {
         val byKey = channelDao.getAllChannels().associateBy { it.sourceKey }

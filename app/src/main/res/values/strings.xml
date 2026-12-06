@@ -1107,4 +1107,23 @@
     <string name="settings_section_iptv_vod_playback">IPTV ve VOD Oynatma</string>
     <string name="settings_section_subtitles">Altyazı</string>
     <string name="settings_section_timer_startup">Zamanlayıcı ve Başlangıç</string>
+    <string name="continue_action">Devam Et</string>
+    <string name="open_tuner_setup_tkgs">Uydu / TKGS Kurulumunu Aç</string>
+    <string name="tkgs_menu_title">TKGS Kategorileri ve Şablonu</string>
+    <string name="tkgs_assign_categories_preserve_order">Sadece Uydu Kategorilerini Ata (Sıralamamı Koru)</string>
+    <string name="tkgs_apply_initial_order">İlk Kurulum İçin TKGS Sıralaması Uygula</string>
+    <string name="tkgs_apply_initial_order_confirm">Mevcut uydu sıralamanız Türksat/TKGS düzenine göre baştan sıralanacak. Devam etmek istiyor musunuz?</string>
+    <string name="tkgs_categories_applied">%1$d uydu kanalına TKGS kategorisi atandı (sıralama korundu)</string>
+    <string name="tkgs_initial_order_applied">%1$d uydu kanalı ilk kurulum TKGS düzenine göre sıralandı</string>
+    <string name="tif_scan_diff_title">Uydu / TKGS Tarama Özeti</string>
+    <string name="tif_scan_diff_summary">%1$d yeni uydu kanalı bulundu, %2$d kanal kaldırıldı</string>
+    <string name="tif_scan_no_changes">Uydu kanallarında değişiklik yok</string>
+    <string name="tif_iptv_fallback_title">Uydu Sinyali Alınamıyor</string>
+    <string name="tif_iptv_fallback_message">\'%1$s\' için IPTV yedeği bulundu: \'%2$s\'. IPTV üzerinden izlemek ister misiniz?</string>
+    <string name="tif_iptv_fallback_watch">IPTV\'den İzle</string>
+    <string name="system_info_section_transponder">Uydu / Transponder Özeti</string>
+    <string name="web_tkgs_categories_btn">🏷️ TKGS Kategorileri Ata</string>
+    <string name="web_tkgs_export_btn">📤 TKGS Şablonu İndir</string>
+    <string name="web_tkgs_import_btn">📥 TKGS Şablonu Yükle</string>
+    <string name="web_tkgs_initial_order_btn">📋 İlk Kurulum TKGS Sırası</string>
 </resources>

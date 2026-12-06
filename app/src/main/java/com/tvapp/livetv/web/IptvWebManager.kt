@@ -738,6 +738,52 @@ internal class IptvWebManager(
             }
             return WebReply(200, JSONObject().put("success", true).put("count", affectedCount).toString())
         }
+        if (action == "tkgs_assign_categories") {
+            sessionTimeout.touch()
+            val count = withContext(Dispatchers.IO) {
+                channelRepository.tkgsKategorileriniAta(sadeceBosOlanlar = false)
+            }
+            degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).put("count", count).toString())
+        }
+        if (action == "tkgs_apply_initial_order") {
+            sessionTimeout.touch()
+            val count = withContext(Dispatchers.IO) {
+                channelRepository.tkgsIlkKurulumSirasiUygula()
+            }
+            degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).put("count", count).toString())
+        }
+        if (action == "tkgs_export") {
+            sessionTimeout.touch()
+            val json = withContext(Dispatchers.IO) {
+                val kanallar = channelRepository.channels(includeHidden = true).getOrElse { emptyList() }
+                com.tvapp.livetv.data.TkgsSiralayici.sablonJsonUret(kanallar)
+            }
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("success", true)
+                    .put("filename", "tkgs_siralamasi.json")
+                    .put("json", json)
+                    .toString(),
+            )
+        }
+        if (action == "tkgs_import") {
+            sessionTimeout.touch()
+            val icerik = data.optString("content").trim()
+            if (icerik.isBlank()) {
+                return WebReply(400, JSONObject().put("success", false).toString())
+            }
+            val eslesen = withContext(Dispatchers.IO) {
+                runCatching { channelRepository.tkgsSablonuIceAktar(icerik) }.getOrElse { -1 }
+            }
+            if (eslesen < 0) {
+                return WebReply(400, JSONObject().put("success", false).toString())
+            }
+            if (eslesen > 0) degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).put("matched", eslesen).toString())
+        }
         return withContext(Dispatchers.Main.immediate) {
             if (operationGate.isBusy || server == null) return@withContext WebReply(409)
             val kind = data.optString("kind")
@@ -1047,6 +1093,10 @@ internal class IptvWebManager(
             "deleteSingle" to R.string.web_delete_single,
             "playingOnTv" to R.string.web_playing_on_tv,
             "sourceAutoEnabled" to R.string.web_source_auto_enabled,
+            "tkgsCategoriesBtn" to R.string.web_tkgs_categories_btn,
+            "tkgsExportBtn" to R.string.web_tkgs_export_btn,
+            "tkgsImportBtn" to R.string.web_tkgs_import_btn,
+            "tkgsInitialOrderBtn" to R.string.web_tkgs_initial_order_btn,
         )
         private const val MAX_HEALTH_CHECK_KEYS = 1000
         private const val KATALOG_TARAMA_SAYFA_BOYUTU = 2000

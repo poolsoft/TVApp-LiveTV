@@ -1107,4 +1107,23 @@
     <string name="settings_section_iptv_vod_playback">IPTV and VOD Playback</string>
     <string name="settings_section_subtitles">Subtitles</string>
     <string name="settings_section_timer_startup">Timer and Startup</string>
+    <string name="continue_action">Continue</string>
+    <string name="open_tuner_setup_tkgs">Open Satellite / TKGS Setup</string>
+    <string name="tkgs_menu_title">TKGS Categories and Template</string>
+    <string name="tkgs_assign_categories_preserve_order">Assign Satellite Categories Only (Keep My Order)</string>
+    <string name="tkgs_apply_initial_order">Apply Initial TKGS Order</string>
+    <string name="tkgs_apply_initial_order_confirm">Your current satellite channel order will be replaced with the TKGS layout. Continue?</string>
+    <string name="tkgs_categories_applied">Assigned TKGS categories to %1$d satellite channels (order preserved)</string>
+    <string name="tkgs_initial_order_applied">Sorted %1$d satellite channels using initial TKGS layout</string>
+    <string name="tif_scan_diff_title">Satellite / TKGS Scan Summary</string>
+    <string name="tif_scan_diff_summary">%1$d new satellite channels found, %2$d removed</string>
+    <string name="tif_scan_no_changes">No changes in satellite channels</string>
+    <string name="tif_iptv_fallback_title">Satellite Signal Unavailable</string>
+    <string name="tif_iptv_fallback_message">IPTV backup found for \'%1$s\': \'%2$s\'. Watch via IPTV instead?</string>
+    <string name="tif_iptv_fallback_watch">Watch on IPTV</string>
+    <string name="system_info_section_transponder">Satellite / Transponder Summary</string>
+    <string name="web_tkgs_categories_btn">🏷️ Assign TKGS Categories</string>
+    <string name="web_tkgs_export_btn">📤 Download TKGS Template</string>
+    <string name="web_tkgs_import_btn">📥 Upload TKGS Template</string>
+    <string name="web_tkgs_initial_order_btn">📋 Initial TKGS Order</string>
 </resources>

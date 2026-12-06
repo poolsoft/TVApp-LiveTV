@@ -229,6 +229,13 @@ tr.drag-over-bottom td{box-shadow:inset 0 -3px 0 #59baff!important}
       <button type="button" id="edRemoveBrokenMainBtn" class="btn-delete" data-label="removeBrokenMain"></button>
       <button type="button" id="batchDeleteCatalogBtn" class="btn-delete" data-label="batchDeleteCatalog"></button>
     </div>
+    <div class="manifest-toolbar" style="margin-bottom:10px">
+      <button type="button" id="tkgsCategoriesBtn" class="btn-select" data-label="tkgsCategoriesBtn"></button>
+      <button type="button" id="tkgsExportBtn" data-label="tkgsExportBtn"></button>
+      <button type="button" id="tkgsImportBtn" data-label="tkgsImportBtn"></button>
+      <input type="file" id="tkgsImportFile" accept=".json,application/json" hidden>
+      <button type="button" id="tkgsInitialOrderBtn" class="btn-delete" data-label="tkgsInitialOrderBtn"></button>
+    </div>
     <div id="edHealthBar" class="health-bar" hidden>
       <span id="edHealthText"></span>
       <div class="health-progress-track"><div id="edHealthFill" class="health-progress-fill"></div></div>
@@ -1616,6 +1623,56 @@ $('edHealthCheckBtn').onclick = () => {
   }
 };
 $('edHealthStopBtn').onclick = stopHealthCheck;
+
+$('tkgsCategoriesBtn').onclick = async () => {
+  try {
+    const res = await request('/command', { action: 'tkgs_assign_categories' });
+    status(`${res.count || 0} uydu kanalına TKGS kategorisi atandı (sıralamanız korundu)`);
+    await loadEditorCategories();
+    await loadEditorChannels();
+  } catch(e) { status(e.message); }
+};
+
+$('tkgsExportBtn').onclick = async () => {
+  try {
+    const res = await request('/command', { action: 'tkgs_export' });
+    const blob = new Blob([res.json || '{}'], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = res.filename || 'tkgs_siralamasi.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    status('TKGS şablonu indirildi');
+  } catch(e) { status(e.message); }
+};
+
+$('tkgsImportBtn').onclick = () => $('tkgsImportFile').click();
+
+$('tkgsImportFile').onchange = async () => {
+  const file = $('tkgsImportFile').files[0];
+  $('tkgsImportFile').value = '';
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const res = await request('/command', { action: 'tkgs_import', content: text });
+    status(`${res.matched || 0} uydu kanalı şablondan eşleştirilip güncellendi`);
+    await loadEditorCategories();
+    await loadEditorChannels();
+  } catch(e) { status(e.message); }
+};
+
+$('tkgsInitialOrderBtn').onclick = async () => {
+  if (!confirm('DİKKAT: Mevcut manuel uydu sıralamanızın üzerine yazılacak! Önce "TKGS Şablonu İndir" ile yedek almanız önerilir. İlk kurulum TKGS sırası uygulansın mı?')) return;
+  try {
+    const res = await request('/command', { action: 'tkgs_apply_initial_order' });
+    status(`${res.count || 0} uydu kanalı ilk kurulum TKGS düzenine göre sıralandı`);
+    await loadEditorCategories();
+    await loadEditorChannels();
+  } catch(e) { status(e.message); }
+};
 $('selHealthCheckBtn').onclick = () => {
   startHealthCheck({
     sourceId: selSourceId,

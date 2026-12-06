@@ -87,6 +87,12 @@ class ChannelEditorActivity : TvRemoteActivity() {
     private var restoredFocusedKey: String? = null
     private var restoredMode: Mode = Mode.NORMAL
     private lateinit var backupRepository: AppBackupRepository
+    private var oncekiUyduKanallari: List<LiveChannel> = emptyList()
+    private val openTunerSetupLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        uyduTaramaFarkiylaYenile()
+    }
     private val editIptvSources = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
@@ -1061,7 +1067,19 @@ class ChannelEditorActivity : TvRemoteActivity() {
         )
         val actions = buildList<Pair<String, () -> Unit>> {
             if (experienceMode == ExperienceMode.HYBRID_TV) {
-                add(getString(R.string.sync_tif) to { loadChannels(syncMessage = true) })
+                add(getString(R.string.sync_tif) to ::uyduTaramaFarkiylaYenile)
+                repository.tunerSetupIntent()?.let { setupIntent ->
+                    add(
+                        getString(R.string.open_tuner_setup_tkgs) to {
+                            oncekiUyduKanallari = channels.filter { it.source == LiveChannel.Source.TIF }
+                            runCatching { openTunerSetupLauncher.launch(setupIntent) }
+                                .onFailure { error ->
+                                    binding.syncStatus.text = error.message ?: error.javaClass.simpleName
+                                }
+                        },
+                    )
+                }
+                add(getString(R.string.tkgs_menu_title) to ::tkgsMenusuGoster)
                 add(getString(R.string.channel_sources) to ::showChannelSources)
             }
             add(getString(R.string.iptv_sources_title) to ::openIptvSources)
@@ -1082,6 +1100,102 @@ class ChannelEditorActivity : TvRemoteActivity() {
             .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
             .setNegativeButton(R.string.close, null)
             .show()
+    }
+
+    private fun uyduTaramaFarkiylaYenile() {
+        val bazAlinanOnceki = oncekiUyduKanallari.ifEmpty {
+            channels.filter { it.source == LiveChannel.Source.TIF }
+        }
+        oncekiUyduKanallari = emptyList()
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                repository.channels(includeHidden = true, refreshSources = true)
+            }
+            result.onSuccess { yeniListe ->
+                val fark = com.tvapp.livetv.data.TifTaramaFarki.tifTaramaFarkiHesapla(
+                    onceki = bazAlinanOnceki,
+                    sonraki = yeniListe,
+                )
+                setResult(RESULT_OK)
+                loadChannels(syncMessage = false)
+                if (fark.degisiklikVarMi) {
+                    val ozet = getString(
+                        R.string.tif_scan_diff_summary,
+                        fark.eklenenler.size,
+                        fark.kaldirilanlar.size,
+                    )
+                    binding.syncStatus.text = ozet
+                    val eklenenOnizleme = fark.eklenenler.take(10).joinToString("\n") { "+ ${it.displayName}" }
+                    val kaldirilanOnizleme = fark.kaldirilanlar.take(5).joinToString("\n") { "- ${it.displayName}" }
+                    val detay = listOf(ozet, eklenenOnizleme, kaldirilanOnizleme)
+                        .filter(String::isNotBlank)
+                        .joinToString("\n\n")
+                    AlertDialog.Builder(this@ChannelEditorActivity, R.style.Theme_TVApp_Dialog)
+                        .setTitle(R.string.tif_scan_diff_title)
+                        .setMessage(detay)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                } else {
+                    binding.syncStatus.setText(R.string.tif_scan_no_changes)
+                }
+            }.onFailure { error ->
+                binding.syncStatus.text = error.message ?: error.javaClass.simpleName
+            }
+        }
+    }
+
+    private fun tkgsMenusuGoster() {
+        val secenekler = arrayOf(
+            getString(R.string.tkgs_assign_categories_preserve_order),
+            getString(R.string.tkgs_apply_initial_order),
+        )
+        AlertDialog.Builder(this, R.style.Theme_TVApp_Dialog)
+            .setTitle(R.string.tkgs_menu_title)
+            .setItems(secenekler) { _, secim ->
+                when (secim) {
+                    0 -> tkgsKategorileriniUygula()
+                    1 -> AlertDialog.Builder(this, R.style.Theme_TVApp_Dialog)
+                        .setTitle(R.string.tkgs_apply_initial_order)
+                        .setMessage(R.string.tkgs_apply_initial_order_confirm)
+                        .setPositiveButton(R.string.continue_action) { _, _ -> tkgsIlkKurulumSirasiUygula() }
+                        .setNegativeButton(R.string.cancel, null)
+                        .show()
+                }
+            }
+            .setNegativeButton(R.string.close, null)
+            .show()
+    }
+
+    private fun tkgsKategorileriniUygula() {
+        if (operationInProgress) return
+        operationInProgress = true
+        lifecycleScope.launch {
+            val sonuc = withContext(Dispatchers.IO) { runCatching { repository.tkgsKategorileriniAta() } }
+            operationInProgress = false
+            sonuc.onSuccess { adet ->
+                binding.syncStatus.text = getString(R.string.tkgs_categories_applied, adet)
+                setResult(RESULT_OK)
+                loadChannels(syncMessage = false)
+            }.onFailure { error ->
+                binding.syncStatus.text = error.message ?: error.javaClass.simpleName
+            }
+        }
+    }
+
+    private fun tkgsIlkKurulumSirasiUygula() {
+        if (operationInProgress) return
+        operationInProgress = true
+        lifecycleScope.launch {
+            val sonuc = withContext(Dispatchers.IO) { runCatching { repository.tkgsIlkKurulumSirasiUygula() } }
+            operationInProgress = false
+            sonuc.onSuccess { adet ->
+                binding.syncStatus.text = getString(R.string.tkgs_initial_order_applied, adet)
+                setResult(RESULT_OK)
+                loadChannels(syncMessage = false)
+            }.onFailure { error ->
+                binding.syncStatus.text = error.message ?: error.javaClass.simpleName
+            }
+        }
     }
 
     private fun openIptvSources() {

@@ -8,6 +8,7 @@ object ChannelMerger {
         sourceChannels: List<LiveChannel>,
         preferences: List<UserChannelEntity>,
         includeHidden: Boolean = false,
+        groupNamesById: Map<Long, String> = emptyMap(),
     ): List<LiveChannel> {
         val preferencesByKey = preferences.associateBy { it.sourceKey }
         val ordered = sourceChannels.map { channel ->
@@ -17,6 +18,8 @@ object ChannelMerger {
                 favorite = preference.favorite,
                 hidden = preference.hidden,
                 groupId = preference.groupId,
+                groupTitle = channel.groupTitle?.takeIf(String::isNotBlank)
+                    ?: preference.groupId?.let(groupNamesById::get),
                 epgId = preference.epgIdOverride ?: channel.epgId,
                 epgSourceId = preference.epgSourceIdOverride,
                 playbackEngineOverride = preference.playbackEngineOverride,

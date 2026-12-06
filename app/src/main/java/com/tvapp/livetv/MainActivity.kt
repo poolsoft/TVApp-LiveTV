@@ -501,6 +501,9 @@ class MainActivity : TvRemoteActivity() {
     }
     private var blackoutTimeoutJob: Job? = null
     private var tifRecoveryJob: Job? = null
+    private var tifIptvYedekJob: Job? = null
+    private var tifIptvYedekOnerilenAnahtar: String? = null
+    private var oncekiUyduTaramaKanallari: List<LiveChannel>? = null
     private var webDegisimJob: Job? = null
     private var webDegisikligiBekliyor = false
     private val webVeriDegisimDinleyicisi: () -> Unit = {
@@ -803,28 +806,38 @@ class MainActivity : TvRemoteActivity() {
             if (channel != null && channel.source == LiveChannel.Source.TIF) {
                 if (available) {
                     tifRecoveryJob?.cancel()
+                    tifIptvYedekJob?.cancel()
                     tifRecoveryRetunedKey = null
                     recordTuneReady(channel)
-                } else if (
-                    !channel.isRadioChannel() &&
-                    !channel.encrypted &&
-                    reason != android.media.tv.TvInputManager.VIDEO_UNAVAILABLE_REASON_AUDIO_ONLY &&
-                    tifRecoveryRetunedKey != channel.sourceKey
-                ) {
-                    // Zayif sinyal veya kilitlenemeyen TUNING durumunda bir kez guvenli re-tune dene.
-                    tifRecoveryJob?.cancel()
-                    val targetKey = channel.sourceKey
-                    tifRecoveryJob = lifecycleScope.launch {
-                        delay(9_000L)
-                        val active = currentChannel
-                        if (active != null && active.source == LiveChannel.Source.TIF &&
-                            active.sourceKey == targetKey &&
-                            playback.currentVideoState().available != true
-                        ) {
-                            tifRecoveryRetunedKey = targetKey
-                            debugLog.recordDebug("TIF_AUTO_RETUNE | key=$targetKey, reason=$reason")
-                            playback.play(active)
+                } else {
+                    if (
+                        !channel.isRadioChannel() &&
+                        !channel.encrypted &&
+                        reason != android.media.tv.TvInputManager.VIDEO_UNAVAILABLE_REASON_AUDIO_ONLY &&
+                        tifRecoveryRetunedKey != channel.sourceKey
+                    ) {
+                        // Zayif sinyal veya kilitlenemeyen TUNING durumunda bir kez guvenli re-tune dene.
+                        tifRecoveryJob?.cancel()
+                        val targetKey = channel.sourceKey
+                        tifRecoveryJob = lifecycleScope.launch {
+                            delay(9_000L)
+                            val active = currentChannel
+                            if (active != null && active.source == LiveChannel.Source.TIF &&
+                                active.sourceKey == targetKey &&
+                                playback.currentVideoState().available != true
+                            ) {
+                                tifRecoveryRetunedKey = targetKey
+                                debugLog.recordDebug("TIF_AUTO_RETUNE | key=$targetKey, reason=$reason")
+                                playback.play(active)
+                            }
                         }
+                    }
+                    if (
+                        !channel.isRadioChannel() &&
+                        reason != android.media.tv.TvInputManager.VIDEO_UNAVAILABLE_REASON_AUDIO_ONLY &&
+                        tifIptvYedekOnerilenAnahtar != channel.sourceKey
+                    ) {
+                        uyduIptvYedekOnerisiPlanla(channel)
                     }
                 }
                 if (available && blackScreenActive) endBlackout("TIF_VIDEO_AVAILABLE")
@@ -1087,10 +1100,13 @@ class MainActivity : TvRemoteActivity() {
         }
 
         try {
+            oncekiUyduTaramaKanallari = channels.filter { it.source == LiveChannel.Source.TIF }
             tunerSetup.launch(setupIntent)
         } catch (error: ActivityNotFoundException) {
+            oncekiUyduTaramaKanallari = null
             showSetupError(getString(R.string.setup_open_error_title), error.message)
         } catch (error: SecurityException) {
+            oncekiUyduTaramaKanallari = null
             showSetupError(getString(R.string.setup_open_error_title), error.message)
         }
     }
@@ -1169,6 +1185,26 @@ class MainActivity : TvRemoteActivity() {
                     val currentKey = currentChannel?.sourceKey
                     val playingChannel = currentChannel
                     channels = loaded
+                    oncekiUyduTaramaKanallari?.let { onceki ->
+                        oncekiUyduTaramaKanallari = null
+                        val fark = com.tvapp.livetv.data.TifTaramaFarki.tifTaramaFarkiHesapla(onceki, loaded)
+                        if (fark.degisiklikVarMi && !isFinishing && !isDestroyed) {
+                            val ozet = getString(
+                                R.string.tif_scan_diff_summary,
+                                fark.eklenenler.size,
+                                fark.kaldirilanlar.size,
+                            )
+                            val eklenenOnizleme = fark.eklenenler.take(10).joinToString("\n") { "+ ${it.displayName}" }
+                            val detay = listOf(ozet, eklenenOnizleme)
+                                .filter(String::isNotBlank)
+                                .joinToString("\n\n")
+                            AlertDialog.Builder(this@MainActivity, R.style.Theme_TVApp_Dialog)
+                                .setTitle(R.string.tif_scan_diff_title)
+                                .setMessage(detay)
+                                .setPositiveButton(android.R.string.ok, null)
+                                .show()
+                        }
+                    }
                     currentChannel = loaded.firstOrNull { it.sourceKey == currentKey }
                         ?: playingChannel.takeIf { preserveCurrentPlayback || vodMode }
                     applyChannelFilter(requestFocus = false)
@@ -5037,6 +5073,11 @@ class MainActivity : TvRemoteActivity() {
             add(getString(R.string.system_info_service_type) to channel.serviceType.orUnknown())
             add(getString(R.string.system_info_video_format) to channel.videoFormat.orUnknown())
             if (channel.source == LiveChannel.Source.TIF) {
+                val transponderSatirlari = com.tvapp.livetv.data.TifTransponderOzeti.transponderOzetSatirlari(rawValues)
+                if (transponderSatirlari.isNotEmpty()) {
+                    add(getString(R.string.system_info_section_transponder) to "")
+                    addAll(transponderSatirlari)
+                }
                 add(getString(R.string.system_info_section_raw_channel) to "")
                 if (rawValues.isEmpty()) {
                     add(getString(R.string.system_info_raw_channel_empty) to getString(R.string.unknown_value))
@@ -6121,6 +6162,8 @@ class MainActivity : TvRemoteActivity() {
     private fun updateInfoBarHeight() = tvOverlayLayoutHelper.updateInfoBarHeight()
 
     private fun startClock() {
+        tifRecoveryJob?.cancel()
+        tifIptvYedekJob?.cancel()
         clockJob?.cancel()
         clockJob = lifecycleScope.launch {
             val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
@@ -6994,6 +7037,8 @@ class MainActivity : TvRemoteActivity() {
         iptvControlsJob?.cancel()
         iptvLiveHealthJob?.cancel()
         iptvInfoTickerJob?.cancel()
+        tifRecoveryJob?.cancel()
+        tifIptvYedekJob?.cancel()
         clockJob?.cancel()
         playback.stop()
         iptvPlayback.release()
@@ -7073,6 +7118,44 @@ class MainActivity : TvRemoteActivity() {
                 selectChannel(cozulen)
                 showInfoBar()
             }
+        }
+    }
+
+    private fun uyduIptvYedekOnerisiPlanla(uyduKanali: LiveChannel) {
+        tifIptvYedekJob?.cancel()
+        val beklemeMs = if (uyduKanali.encrypted) 3_000L else 15_000L
+        val hedefAnahtar = uyduKanali.sourceKey
+        tifIptvYedekJob = lifecycleScope.launch {
+            delay(beklemeMs)
+            val aktif = currentChannel ?: return@launch
+            if (isFinishing || isDestroyed || vodMode) return@launch
+            if (aktif.source != LiveChannel.Source.TIF || aktif.sourceKey != hedefAnahtar) return@launch
+            if (playback.currentVideoState().available == true) return@launch
+            if (binding.channelPanel.visibility == View.VISIBLE) return@launch
+
+            val bozukAnahtarlar = com.tvapp.livetv.web.IptvChannelHealthStore.allBrokenKeys()
+            val adaylar = withContext(Dispatchers.IO) {
+                val anaListe = channels.filter { it.source == LiveChannel.Source.IPTV }
+                val iptvListe = iptvRepository.channels()
+                (anaListe + iptvListe).distinctBy { it.sourceKey }
+            }
+            val yedekIptv = com.tvapp.livetv.main.UyduIptvYedekEsleyici.yedekIptvKanaliBul(
+                uyduKanali = aktif,
+                adaylar = adaylar,
+                bozukAnahtarlar = bozukAnahtarlar,
+            ) ?: return@launch
+
+            if (isFinishing || isDestroyed) return@launch
+            if (currentChannel?.sourceKey != hedefAnahtar || playback.currentVideoState().available == true) return@launch
+            tifIptvYedekOnerilenAnahtar = hedefAnahtar
+            AlertDialog.Builder(this@MainActivity, R.style.Theme_TVApp_Dialog)
+                .setTitle(R.string.tif_iptv_fallback_title)
+                .setMessage(getString(R.string.tif_iptv_fallback_message, aktif.displayName, yedekIptv.displayName))
+                .setPositiveButton(R.string.tif_iptv_fallback_watch) { _, _ ->
+                    selectChannel(yedekIptv)
+                }
+                .setNegativeButton(R.string.close, null)
+                .show()
         }
     }
 
