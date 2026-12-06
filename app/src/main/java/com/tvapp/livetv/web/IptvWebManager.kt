@@ -574,8 +574,10 @@ internal class IptvWebManager(
             val page = data.optInt("page", 0).coerceAtLeast(0)
             val pageSize = data.optInt("pageSize", 100).coerceIn(20, 1000)
 
-            val allChannels = withContext(Dispatchers.IO) {
-                channelRepository.channels(includeHidden = true).getOrElse { emptyList() }
+            val (allChannels, iptvKaynakAdlari) = withContext(Dispatchers.IO) {
+                val yuklenen = channelRepository.channels(includeHidden = true).getOrElse { emptyList() }
+                val kaynakAdlari = repository.sourceNames()
+                yuklenen to kaynakAdlari
             }
             val lockedKeys = parentalControlStore.snapshot().lockedSourceKeys
 
@@ -586,7 +588,9 @@ internal class IptvWebManager(
                     val inName = ch.displayName.lowercase().contains(query)
                     val inNum = ch.displayNumber.lowercase().contains(query)
                     val inGroup = ch.groupTitle?.lowercase()?.contains(query) == true
-                    if (!inName && !inNum && !inGroup) return@filter false
+                    val inSourceName = ch.source == com.tvapp.livetv.model.LiveChannel.Source.IPTV &&
+                        iptvKaynakAdlari[ch.inputId]?.lowercase()?.contains(query) == true
+                    if (!inName && !inNum && !inGroup && !inSourceName) return@filter false
                 }
                 when (filter) {
                     "fav" -> ch.favorite
@@ -608,9 +612,11 @@ internal class IptvWebManager(
             val paged = filtered.drop(safePage * pageSize).take(pageSize)
             val arr = JSONArray()
             paged.forEach { ch ->
-                val health = if (ch.source == com.tvapp.livetv.model.LiveChannel.Source.IPTV) {
+                val isIptv = ch.source == com.tvapp.livetv.model.LiveChannel.Source.IPTV
+                val health = if (isIptv) {
                     healthChecker.resultFor(ch.sourceKey)
                 } else null
+                val sourceName = if (isIptv) iptvKaynakAdlari[ch.inputId].orEmpty() else ""
                 arr.put(
                     JSONObject()
                         .put("key", ch.sourceKey)
@@ -618,7 +624,8 @@ internal class IptvWebManager(
                         .put("number", ch.displayNumber)
                         .put("group", ch.groupTitle.orEmpty())
                         .put("source", ch.source.name)
-                        .put("isIptv", ch.source == com.tvapp.livetv.model.LiveChannel.Source.IPTV)
+                        .put("sourceName", sourceName)
+                        .put("isIptv", isIptv)
                         .put("favorite", ch.favorite)
                         .put("hidden", ch.hidden)
                         .put("locked", ch.locked || (ch.sourceKey in lockedKeys))
