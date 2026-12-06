@@ -33,7 +33,7 @@ internal class BufferedLiveDataSource(
             headers = connection.responseHeaders
             if (closed) throw IOException("Live download cancelled")
             val contentType = headers.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value?.firstOrNull()
-            if (canReconnectLiveRequest(contentType, dataSpec.position, dataSpec.length, dataSpec.httpMethod, dataSpec.uri.toString())) {
+            if (canReconnectLiveRequest(contentType, dataSpec.position, dataSpec.length, dataSpec.httpMethod)) {
                 val input = object : InputStream() {
                     override fun read(): Int {
                         val one = ByteArray(1)
