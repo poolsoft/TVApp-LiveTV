@@ -131,7 +131,13 @@ class ChannelAdapter(
         programTickScope = null
     }
 
+    fun cancelPendingPrefetch() {
+        pendingPrefetchRunnable?.let { prefetchHandler.removeCallbacks(it) }
+        pendingPrefetchRunnable = null
+    }
+
     private fun refreshProgramProgress() {
+        if (!rowOptions.showProgress) return
         val positions = programBoundPositions.filter { it in channels.indices }.ifEmpty { return }
         positions.forEach { position ->
             notifyItemChanged(position, PAYLOAD_PROGRAM)
@@ -194,8 +200,23 @@ class ChannelAdapter(
     }
 
     fun applyRowOptions(options: ChannelRowOptions) {
+        if (!options.showLogo) cancelPendingPrefetch()
+        if (!options.showProgress) {
+            stopProgramTicker()
+            programBoundPositions.clear()
+        }
+        if (rowOptions == options) return
         rowOptions = options
         notifyItemRangeChanged(0, itemCount)
+    }
+
+    override fun onViewRecycled(holder: ChannelViewHolder) {
+        val pos = holder.bindingAdapterPosition
+        if (pos != RecyclerView.NO_POSITION) {
+            programBoundPositions.remove(pos)
+        }
+        holder.onRecycled()
+        super.onViewRecycled(holder)
     }
 
     fun showIptvMembership(show: Boolean) {
@@ -224,7 +245,9 @@ class ChannelAdapter(
             return
         }
         val channel = channels[position]
-        if (PAYLOAD_PROGRAM in payloads) holder.bindProgram(channel, programs[channel.sourceKey])
+        if (PAYLOAD_PROGRAM in payloads && (rowOptions.showProgram || rowOptions.showProgress)) {
+            holder.bindProgram(channel, programs[channel.sourceKey])
+        }
         if (PAYLOAD_SELECTION in payloads) holder.bindSelection(channel)
         if (PAYLOAD_HEALTH in payloads) holder.bindHealth(channel)
     }
@@ -327,14 +350,20 @@ class ChannelAdapter(
             channelMainListMarker.visibility = if (
                 showIptvMembership && channel.source == LiveChannel.Source.IPTV && channel.inMainList
             ) View.VISIBLE else View.INVISIBLE
-            val locked = channel.encrypted || channel.locked || isParentalLocked(channel)
+            val ebeveynKilitli = isParentalLocked(channel)
+            val locked = channel.encrypted || channel.locked || ebeveynKilitli
             channelEncryptedIcon.visibility = if (locked) View.VISIBLE else View.INVISIBLE
             channelEncryptedIcon.contentDescription = root.context.getString(
-                if (isParentalLocked(channel)) R.string.locked_channel else R.string.encrypted_channel,
+                if (ebeveynKilitli) R.string.locked_channel else R.string.encrypted_channel,
             )
             channelHiddenIcon.visibility = View.GONE
             channelFavoriteIcon.visibility = View.GONE
-            bindProgram(channel, program)
+            channelProgram.visibility = if (rowOptions.showProgram) View.VISIBLE else View.GONE
+            programProgress.visibility = if (rowOptions.showProgress) View.VISIBLE else View.GONE
+            sourceBadge.visibility = View.GONE
+            if (rowOptions.showProgram || rowOptions.showProgress) {
+                bindProgram(channel, program)
+            }
             if (rowOptions.showLogo) {
                 channelLogo.visibility = View.VISIBLE
                 val fallbackLogo = if (channel.isRadioChannel()) {
@@ -352,28 +381,37 @@ class ChannelAdapter(
                     )
                 }
             } else {
+                ChannelLogoLoader.clearImage(channelLogo)
                 channelLogo.visibility = View.GONE
             }
-            channelProgram.visibility = if (rowOptions.showProgram) View.VISIBLE else View.GONE
-            programProgress.visibility = if (rowOptions.showProgress) View.VISIBLE else View.GONE
-            sourceBadge.visibility = View.GONE
             bindSelection(channel)
             bindHealth(channel)
         }
 
+        fun onRecycled() {
+            ChannelLogoLoader.clearImage(binding.channelLogo)
+        }
+
         fun bindProgram(channel: LiveChannel, program: ProgramSummary?) = with(binding) {
-            (this@ChannelAdapter).programBoundPositions.add(bindingAdapterPosition)
-            channelProgram.text = program?.title.orEmpty().ifBlank {
-                root.context.getString(R.string.no_program_information)
+            if (!rowOptions.showProgram && !rowOptions.showProgress) return
+            if (rowOptions.showProgram) {
+                channelProgram.text = program?.title.orEmpty().ifBlank {
+                    root.context.getString(R.string.no_program_information)
+                }
             }
-            val now = System.currentTimeMillis()
-            programProgress.progress = if (program == null) {
-                0
-            } else {
-                val duration = (program.endTimeMillis - program.startTimeMillis).coerceAtLeast(1L)
-                (((now - program.startTimeMillis) * 100L / duration).coerceIn(0L, 100L)).toInt()
+            if (rowOptions.showProgress) {
+                (this@ChannelAdapter).programBoundPositions.add(bindingAdapterPosition)
+                val now = System.currentTimeMillis()
+                programProgress.progress = if (program == null) {
+                    0
+                } else {
+                    val duration = (program.endTimeMillis - program.startTimeMillis).coerceAtLeast(1L)
+                    (((now - program.startTimeMillis) * 100L / duration).coerceIn(0L, 100L)).toInt()
+                }
             }
-            sourceBadge.text = channel.source.name
+            if (rowOptions.showSourceBadge) {
+                sourceBadge.text = channel.source.name
+            }
         }
 
         fun bindSelection(channel: LiveChannel) {
@@ -444,9 +482,9 @@ class ChannelAdapter(
         const val COLOR_HEALTH_BROKEN = 0xFFFF4D5A.toInt()
         const val COLOR_HEALTH_TIMEOUT = 0xFFFFD43B.toInt()
         const val PROGRAM_TICK_MILLIS = 60_000L
-        const val PREFETCH_DEBOUNCE_MILLIS = 150L
+        const val PREFETCH_DEBOUNCE_MILLIS = 250L
         const val DIFF_ESIK_SAYISI = 400
-        const val PREFETCH_YARICAP = 16
+        const val PREFETCH_YARICAP = 8
 
         fun stabilKimlikUret(anahtar: String): Long {
             var ozet = -3750763034362895579L // FNV-1a 64-bit offset basis

@@ -10,13 +10,18 @@ import coil.load
 import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import coil.request.CachePolicy
+import coil.size.Precision
 import com.tvapp.livetv.platform.DeviceCapabilities
 import com.tvapp.livetv.platform.DeviceCapabilitiesSession
 import com.tvapp.livetv.platform.DeviceResourcePolicy
 import com.tvapp.livetv.platform.resourcePolicyFor
 import com.tvapp.livetv.settings.LogoCachePreferencesStore
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 object ChannelLogoLoader {
+    private const val LOGO_MAX_WIDTH_PX = 128
+    private const val LOGO_MAX_HEIGHT_PX = 96
     @Volatile private var holder: LoaderHolder? = null
     private var configuredPolicy: DeviceResourcePolicy? = null
     private val failedRequests = FailedLogoTracker()
@@ -24,26 +29,41 @@ object ChannelLogoLoader {
     fun load(imageView: ImageView, data: Any?, fallbackRes: Int) {
         if (data == null || data is String && data.isBlank()) {
             imageView.dispose()
+            imageView.tag = null
             imageView.setImageResource(fallbackRes)
             return
         }
         val requestKey = data.toString()
         if (failedRequests.isFailed(requestKey)) {
             imageView.dispose()
+            imageView.tag = null
             imageView.setImageResource(fallbackRes)
             return
         }
+        if (imageView.tag == requestKey) return
+        imageView.tag = requestKey
         val current = loader(imageView.context)
         imageView.load(data, current.loader) {
+            size(LOGO_MAX_WIDTH_PX, LOGO_MAX_HEIGHT_PX)
+            precision(Precision.INEXACT)
             placeholder(fallbackRes)
             error(fallbackRes)
             fallback(fallbackRes)
             listener(
                 onSuccess = { _, _ -> failedRequests.recordSuccess(requestKey) },
-                onError = { _, _ -> failedRequests.recordFailure(requestKey) },
+                onError = { _, _ ->
+                    failedRequests.recordFailure(requestKey)
+                    if (imageView.tag == requestKey) imageView.tag = null
+                },
             )
             diskCachePolicy(if (current.diskEnabled) CachePolicy.ENABLED else CachePolicy.DISABLED)
         }
+    }
+
+    fun clearImage(imageView: ImageView) {
+        imageView.dispose()
+        imageView.setImageDrawable(null)
+        imageView.tag = null
     }
 
     @Synchronized
@@ -61,14 +81,22 @@ object ChannelLogoLoader {
             .filterNotNull()
             .filterNot { it is String && it.isBlank() }
             .distinctBy(Any::toString)
+            .filterNot { failedRequests.isFailed(it.toString()) }
             .take(current.prefetchCount)
             .forEach { data ->
+                val requestKey = data.toString()
                 current.loader.enqueue(
                     ImageRequest.Builder(context.applicationContext)
                         .data(data)
+                        .size(LOGO_MAX_WIDTH_PX, LOGO_MAX_HEIGHT_PX)
+                        .precision(Precision.INEXACT)
                         .memoryCachePolicy(CachePolicy.ENABLED)
                         .diskCachePolicy(
                             if (current.diskEnabled) CachePolicy.ENABLED else CachePolicy.DISABLED,
+                        )
+                        .listener(
+                            onSuccess = { _, _ -> failedRequests.recordSuccess(requestKey) },
+                            onError = { _, _ -> failedRequests.recordFailure(requestKey) },
                         )
                         .build(),
                 )
@@ -116,6 +144,13 @@ object ChannelLogoLoader {
                 policy.maximumLogoDiskMegabytes,
             )
             val loader = ImageLoader.Builder(appContext)
+                .okHttpClient {
+                    OkHttpClient.Builder()
+                        .connectTimeout(3, TimeUnit.SECONDS)
+                        .readTimeout(4, TimeUnit.SECONDS)
+                        .callTimeout(5, TimeUnit.SECONDS)
+                        .build()
+                }
                 .memoryCache {
                     MemoryCache.Builder(appContext)
                         .maxSizePercent(policy.logoMemoryPercent)

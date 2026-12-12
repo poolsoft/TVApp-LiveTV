@@ -50,7 +50,7 @@ internal class FailedLogoTracker(
     }
 
     companion object {
-        const val MAX_ENTRIES = 200
+        const val MAX_ENTRIES = 1000
         const val TTL_MILLIS = 5 * 60 * 1_000L // 5 dakika
     }
 }

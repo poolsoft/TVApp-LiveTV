@@ -283,7 +283,18 @@ class MainActivity : TvRemoteActivity() {
     private var activePassthroughInputId: String? = null
     private var resumeTifPlayback = false
     private var channelPanelContent = ChannelPanelContent.NORMAL
+    private var iptvLibraryIndeksHaritasi: Map<String, Int> = emptyMap()
     private var iptvLibraryChannels: List<LiveChannel> = emptyList()
+        set(value) {
+            field = value
+            iptvLibraryIndeksHaritasi = if (value.isEmpty()) {
+                emptyMap()
+            } else {
+                HashMap<String, Int>(value.size * 2).apply {
+                    value.forEachIndexed { idx, ch -> put(ch.sourceKey, idx) }
+                }
+            }
+        }
     private var iptvLibrarySourceId: Long? = null
     private var iptvLibraryContentType = IptvLibraryContentType.ALL
     private var iptvLibraryCategory: String? = null
@@ -2163,7 +2174,11 @@ class MainActivity : TvRemoteActivity() {
         }
     }
 
+    private fun kanalListesiEpgGerekliMi(): Boolean =
+        displayPreferences.showChannelProgram || displayPreferences.showChannelProgress
+
     private fun loadFocusedProgram(channel: LiveChannel) {
+        if (!kanalListesiEpgGerekliMi()) return
         loadProgramWindow(channel.sourceKey, EPG_FOCUS_DEBOUNCE_MS)
     }
 
@@ -2341,6 +2356,10 @@ class MainActivity : TvRemoteActivity() {
     }
 
     private fun loadVisiblePrograms() {
+        if (!kanalListesiEpgGerekliMi()) {
+            visibleProgramsJob?.cancel()
+            return
+        }
         if (binding.channelPanel.visibility != View.VISIBLE) return
         val layoutManager = binding.channelList.layoutManager as? LinearLayoutManager ?: return
         val first = layoutManager.findFirstVisibleItemPosition().takeIf { it >= 0 } ?: return
@@ -2353,11 +2372,16 @@ class MainActivity : TvRemoteActivity() {
     }
 
     private fun loadProgramWindow(centerSourceKey: String, debounceMillis: Long) {
+        if (!kanalListesiEpgGerekliMi()) {
+            visibleProgramsJob?.cancel()
+            return
+        }
         visibleProgramsJob?.cancel()
         val requestId = ++visibleProgramsRequestId
         visibleProgramsJob = lifecycleScope.launch {
             if (debounceMillis > 0L) delay(debounceMillis)
             if (
+                !kanalListesiEpgGerekliMi() ||
                 binding.channelPanel.visibility != View.VISIBLE ||
                 (debounceMillis > 0L && focusedListSourceKey != centerSourceKey)
             ) return@launch
@@ -2367,9 +2391,12 @@ class MainActivity : TvRemoteActivity() {
             }
             val now = System.currentTimeMillis()
             val missing = window.filter { channel ->
-                currentPrograms[channel.sourceKey]?.let {
+                val bellekteGuncel = currentPrograms[channel.sourceKey]?.let {
                     now in it.startTimeMillis until it.endTimeMillis
-                } != true
+                } == true
+                if (bellekteGuncel) return@filter false
+                // EPG'si olmayan (negative cache'li) IPTV kanallari icin tekrar IO sorgusu acma.
+                !com.tvapp.livetv.data.EpgSnapshotCache.current(channel.sourceKey, now).found
             }
             if (missing.isEmpty()) return@launch
             val epgStartedAt = SystemClock.elapsedRealtime()
@@ -2416,7 +2443,7 @@ class MainActivity : TvRemoteActivity() {
         if (channelPanelContent != ChannelPanelContent.IPTV_LIBRARY) {
             return normalPanelIndeksHaritasi[sourceKey] ?: -1
         }
-        return list.indexOfFirst { it.sourceKey == sourceKey }
+        return iptvLibraryIndeksHaritasi[sourceKey] ?: -1
     }
 
     private fun updateCachedProgram(sourceKey: String, program: ProgramSummary?) {
@@ -2474,6 +2501,17 @@ class MainActivity : TvRemoteActivity() {
 
     private fun loadPrograms(channel: LiveChannel, clearExisting: Boolean = true) {
         programJob?.cancel()
+        if (
+            !displayPreferences.showCurrentProgram &&
+            !displayPreferences.showNextProgram &&
+            !kanalListesiEpgGerekliMi()
+        ) {
+            binding.currentProgram.visibility = View.GONE
+            binding.nextProgram.visibility = View.GONE
+            binding.programMeta.visibility = View.GONE
+            binding.infoProgress.visibility = View.GONE
+            return
+        }
         if (clearExisting) {
             binding.currentProgram.visibility = View.GONE
             binding.nextProgram.visibility = View.GONE
@@ -3300,6 +3338,8 @@ class MainActivity : TvRemoteActivity() {
         applyPanelGeometry()
         if (!displayPreferences.showCurrentProgram) binding.currentProgram.visibility = View.GONE
         if (!displayPreferences.showNextProgram) binding.nextProgram.visibility = View.GONE
+        if (!displayPreferences.showChannelProgress) adapter.stopProgramTicker()
+        if (!kanalListesiEpgGerekliMi()) visibleProgramsJob?.cancel()
         if (!displayPreferences.subtitlesEnabled) playback.selectSubtitle(null)
         startDiagnosticsObservation()
     }
@@ -5737,10 +5777,12 @@ class MainActivity : TvRemoteActivity() {
             normalPanelIndeksHaritasi[key]?.let { filtered.getOrNull(it) }
         } ?: currentChannel
         adapter.submitList(filtered)
-        adapter.submitPrograms(currentPrograms)
+        if (kanalListesiEpgGerekliMi()) {
+            adapter.submitPrograms(currentPrograms)
+            binding.channelList.post(::loadVisiblePrograms)
+        }
         currentChannel?.let { adapter.select(it.sourceKey) }
         updateChannelCount(filtered.size)
-        binding.channelList.post(::loadVisiblePrograms)
         if (requestFocus) focusCurrentListChannel()
         renderChannelListEmptyState()
     }
@@ -6078,7 +6120,9 @@ class MainActivity : TvRemoteActivity() {
                 iptvChrome = currentChannel?.source == LiveChannel.Source.IPTV,
             )
             // Keep in-row program progress current while the list is open.
-            if (expanded) adapter.startProgramTicker(lifecycleScope)
+            if (expanded && displayPreferences.showChannelProgress) {
+                adapter.startProgramTicker(lifecycleScope)
+            }
             binding.sourceFilterRow.visibility = View.GONE
             binding.advancedFilterRow.visibility = if (
                 expanded && channelPanelContent == ChannelPanelContent.NORMAL
@@ -6123,6 +6167,8 @@ class MainActivity : TvRemoteActivity() {
         alphabetRail?.close()
         focusedTuneJob?.cancel()
         channelPanelJob?.cancel()
+        visibleProgramsJob?.cancel()
+        adapter.cancelPendingPrefetch()
         adapter.stopProgramTicker()
         focusedAutoTunePreviousChannel = null
         focusedAutoTuneTargetKey = null
