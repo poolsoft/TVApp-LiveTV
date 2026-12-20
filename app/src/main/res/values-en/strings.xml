@@ -1157,4 +1157,23 @@
     <string name="multiview_category_pick">Select Category</string>
     <string name="multiview_done_action">Done</string>
     <string name="multiview_replace_page_count">%1$d channels · Page %2$d</string>
+    <string name="pip_swap_with_main">Swap with Main Screen</string>
+    <string name="pip_close_action">Close PiP</string>
+    <string name="web_service_channel_name">Web Administration Service</string>
+    <string name="web_service_running">Web administration and remote control active</string>
+    <string name="web_service_running_at">Web admin active: %1$s</string>
+    <string name="web_tab_remote">Remote</string>
+    <string name="web_play_in_pip">Open in PiP on TV</string>
+    <string name="web_playing_in_pip">Opened in PiP on TV: %1$s</string>
+    <string name="web_filters_toggle">⚙ Filters &amp; Tools</string>
+    <string name="web_remote_title">TV Status</string>
+    <string name="web_remote_bring_front">Bring TVApp to Front</string>
+    <string name="web_remote_no_playback">No active playback right now.</string>
+    <string name="web_remote_vol_up">Vol +</string>
+    <string name="web_remote_vol_down">Vol -</string>
+    <string name="web_remote_mute">Mute</string>
+    <string name="web_remote_long_ok">Long OK (Menu)</string>
+    <string name="web_remote_pip_audio">PiP Audio</string>
+    <string name="web_remote_pip_swap">Swap PiP</string>
+    <string name="web_remote_pip_close">Close PiP</string>
 </resources>

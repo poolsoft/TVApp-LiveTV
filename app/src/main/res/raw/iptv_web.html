@@ -74,7 +74,7 @@ dialog .dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:
 .filter-btn.active{background:#18705c;border-color:#339f86;color:#fff}
 .pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;font-size:13px;color:#bfcbd2}
 .table-container{overflow-x:auto;border:1px solid #38434b;border-radius:6px;background:#151c20}
-#tabContentEditor .table-container{max-height:64vh;overflow-y:auto}
+#tabContentEditor .table-container{max-height:74vh;overflow-y:auto}
 #selectChannelsDialog .table-container{max-height:62vh;min-height:360px;overflow-y:auto}
 table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}
 th{background:#1e272d;color:#a0b1bc;font-weight:600;padding:10px;border-bottom:1px solid #38434b;white-space:nowrap}
@@ -116,12 +116,30 @@ tr.drag-over-bottom td{box-shadow:inset 0 -3px 0 #59baff!important}
 tr.preview-moved td{background:rgba(240,179,66,0.12)}
 .hint-text{font-size:12px;color:#8fa3b0;margin:0 0 10px 0}
 .source-subname{font-size:11px;color:#9bb2bf;margin-top:3px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.collapsible-controls{padding:12px;margin-bottom:10px;background:#161d22;border:1px solid #323e46;border-radius:6px}
+.remote-card{max-width:560px;margin:0 auto;display:grid;gap:14px}
+.remote-status{padding:12px 14px;background:#181f24;border:1px solid #38434b;border-radius:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.remote-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.remote-row button{flex:1;min-width:68px;min-height:42px;font-size:13px;font-weight:600}
+.remote-center{display:grid;grid-template-columns:1fr 1.6fr 1fr;gap:12px;align-items:center}
+.remote-col{display:grid;gap:8px}
+.remote-dpad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.remote-dpad button{min-height:50px;font-size:16px;font-weight:700}
+.remote-ok{background:#18705c;border-color:#339f86;color:#fff}
+.remote-color-red{background:#5c2020;border-color:#9e3c3c}
+.remote-color-green{background:#1b593c;border-color:#319969}
+.remote-color-yellow{background:#5c4d18;border-color:#a1872a}
+.remote-color-blue{background:#1a3e5e;border-color:#3173ad}
+.remote-numpad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:340px;margin:0 auto;width:100%}
+.remote-numpad button{min-height:44px;font-size:15px;font-weight:700}
+@media(max-width:560px){.remote-center{grid-template-columns:1fr}}
 </style></head><body>
 <header>
   <h1>TVApp IPTV</h1>
   <div class="nav-tabs" id="navTabs" hidden>
     <button type="button" class="nav-tab active" data-tab="sources" data-label="tabSources"></button>
     <button type="button" class="nav-tab" data-tab="editor" data-label="tabEditor"></button>
+    <button type="button" class="nav-tab" data-tab="remote" data-label="tabRemote"></button>
   </div>
 </header>
 <main>
@@ -189,27 +207,9 @@ tr.preview-moved td{background:rgba(240,179,66,0.12)}
 
   <!-- TAB 2: CHANNEL LIST EDITOR -->
   <div id="tabContentEditor" hidden style="grid-column:1 / -1">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
-      <h2 data-label="editorTitle" style="margin:0"></h2>
-      <div class="filter-group" style="flex-wrap:wrap">
-        <button type="button" class="filter-btn active" data-filter="all" data-label="filterAll"></button>
-        <button type="button" class="filter-btn" data-filter="fav" data-label="filterFav"></button>
-        <button type="button" class="filter-btn" data-filter="hidden" data-label="filterHidden"></button>
-        <button type="button" class="filter-btn" data-filter="locked" data-label="filterLocked"></button>
-        <button type="button" class="filter-btn" data-filter="working" data-label="filterWorking"></button>
-        <button type="button" class="filter-btn" data-filter="broken" data-label="filterBroken"></button>
-        <button type="button" class="filter-btn" data-filter="unchecked" data-label="healthFilterUnchecked"></button>
-      </div>
-    </div>
-
-    <div class="toolbar">
+    <div class="toolbar" style="margin-bottom:10px">
+      <h2 data-label="editorTitle" style="margin:0 8px 0 0"></h2>
       <input type="search" id="editorSearch" placeholder="Kanal adı veya numara ara…">
-      <select id="editorSourceSelect" style="max-width:160px">
-        <option value="all" data-label="sourceAll"></option>
-        <option value="tif" data-label="sourceTif"></option>
-        <option value="iptv" data-label="sourceIptv"></option>
-      </select>
-      <select id="editorCategorySelect"><option value="ALL" data-label="allCategories"></option></select>
       <select id="editorPageSize" style="max-width:130px">
         <option value="50">50 / sayfa</option>
         <option value="100" selected>100 / sayfa</option>
@@ -217,58 +217,82 @@ tr.preview-moved td{background:rgba(240,179,66,0.12)}
         <option value="500">500 / sayfa</option>
         <option value="1000">1000 / sayfa</option>
       </select>
-    </div>
-
-    <div class="order-toolbar">
+      <button type="button" id="edToggleFiltersBtn" class="btn-select" aria-expanded="false" data-label="filtersToggle"></button>
       <span id="edSelectedBadge" class="selected-pill">0 seçili</span>
-      <button type="button" id="edClearSelectionBtn" data-label="clearSelection" hidden></button>
-      <input type="number" id="edMoveTargetNum" min="1" placeholder="Sıra #">
-      <button type="button" id="edMoveTargetBtn" class="primary-btn" data-label="moveSelectedBtn"></button>
-      <button type="button" id="edMoveUpBtn" title="Seçili kanalları bir sıra yukarı taşı">⬆</button>
-      <button type="button" id="edMoveDownBtn" title="Seçili kanalları bir sıra aşağı taşı">⬇</button>
-      <span data-label="dragHint" style="font-size:12px;color:#8fa3b0;margin-left:auto"></span>
     </div>
 
-    <div class="sort-toolbar">
-      <select id="edSortScope">
-        <option value="all" data-label="sortScopeAll"></option>
-        <option value="selected" data-label="sortScopeSelected"></option>
-      </select>
-      <select id="edSortCriterion">
-        <option value="name_asc" data-label="sortNameAsc"></option>
-        <option value="name_desc" data-label="sortNameDesc"></option>
-        <option value="category_asc" data-label="sortCategory"></option>
-        <option value="source_tif_first" data-label="sortSource"></option>
-        <option value="health_working_first" data-label="sortHealth"></option>
-        <option value="favorite_first" data-label="sortFavorite"></option>
-      </select>
-      <button type="button" id="edSortPreviewBtn" class="btn-select" data-label="sortPreviewBtn"></button>
+    <div id="editorCollapsibleControls" class="collapsible-controls" hidden>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
+        <div class="filter-group" style="flex-wrap:wrap">
+          <button type="button" class="filter-btn active" data-filter="all" data-label="filterAll"></button>
+          <button type="button" class="filter-btn" data-filter="fav" data-label="filterFav"></button>
+          <button type="button" class="filter-btn" data-filter="hidden" data-label="filterHidden"></button>
+          <button type="button" class="filter-btn" data-filter="locked" data-label="filterLocked"></button>
+          <button type="button" class="filter-btn" data-filter="working" data-label="filterWorking"></button>
+          <button type="button" class="filter-btn" data-filter="broken" data-label="filterBroken"></button>
+          <button type="button" class="filter-btn" data-filter="unchecked" data-label="healthFilterUnchecked"></button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <select id="editorSourceSelect" style="width:auto;min-width:140px">
+            <option value="all" data-label="sourceAll"></option>
+            <option value="tif" data-label="sourceTif"></option>
+            <option value="iptv" data-label="sourceIptv"></option>
+          </select>
+          <select id="editorCategorySelect" style="width:auto;min-width:160px"><option value="ALL" data-label="allCategories"></option></select>
+        </div>
+      </div>
+
+      <div class="order-toolbar">
+        <button type="button" id="edClearSelectionBtn" data-label="clearSelection" hidden></button>
+        <input type="number" id="edMoveTargetNum" min="1" placeholder="Sıra #">
+        <button type="button" id="edMoveTargetBtn" class="primary-btn" data-label="moveSelectedBtn"></button>
+        <button type="button" id="edMoveUpBtn" title="Seçili kanalları bir sıra yukarı taşı">⬆</button>
+        <button type="button" id="edMoveDownBtn" title="Seçili kanalları bir sıra aşağı taşı">⬇</button>
+        <span data-label="dragHint" style="font-size:12px;color:#8fa3b0;margin-left:auto"></span>
+      </div>
+
+      <div class="sort-toolbar">
+        <select id="edSortScope">
+          <option value="all" data-label="sortScopeAll"></option>
+          <option value="selected" data-label="sortScopeSelected"></option>
+        </select>
+        <select id="edSortCriterion">
+          <option value="name_asc" data-label="sortNameAsc"></option>
+          <option value="name_desc" data-label="sortNameDesc"></option>
+          <option value="category_asc" data-label="sortCategory"></option>
+          <option value="source_tif_first" data-label="sortSource"></option>
+          <option value="health_working_first" data-label="sortHealth"></option>
+          <option value="favorite_first" data-label="sortFavorite"></option>
+        </select>
+        <button type="button" id="edSortPreviewBtn" class="btn-select" data-label="sortPreviewBtn"></button>
+      </div>
+
+      <div class="manifest-toolbar" id="editorBatchToolbar" style="margin-bottom:10px">
+        <button type="button" id="edHealthCheckBtn" class="btn-select" data-label="healthCheck"></button>
+        <button type="button" id="edHealthStopBtn" data-label="healthStop" hidden></button>
+        <button type="button" id="batchFavBtn" data-label="batchFav"></button>
+        <button type="button" id="batchUnfavBtn" data-label="batchUnfav"></button>
+        <button type="button" id="batchHideBtn" data-label="batchHide"></button>
+        <button type="button" id="batchUnhideBtn" data-label="batchUnhide"></button>
+        <button type="button" id="batchLockBtn" data-label="batchLock"></button>
+        <button type="button" id="batchUnlockBtn" data-label="batchUnlock"></button>
+        <button type="button" id="batchRemoveBtn" class="btn-delete" data-label="batchRemove"></button>
+        <button type="button" id="edRemoveBrokenMainBtn" class="btn-delete" data-label="removeBrokenMain"></button>
+        <button type="button" id="batchDeleteCatalogBtn" class="btn-delete" data-label="batchDeleteCatalog"></button>
+      </div>
+      <div class="manifest-toolbar" style="margin-bottom:0">
+        <button type="button" id="tkgsCategoriesBtn" class="btn-select" data-label="tkgsCategoriesBtn"></button>
+        <button type="button" id="tkgsExportBtn" data-label="tkgsExportBtn"></button>
+        <button type="button" id="tkgsImportBtn" data-label="tkgsImportBtn"></button>
+        <input type="file" id="tkgsImportFile" accept=".json,application/json" hidden>
+        <button type="button" id="tkgsInitialOrderBtn" data-label="tkgsInitialOrderBtn" class="btn-delete"></button>
+      </div>
     </div>
+
     <div id="edSortPreviewBanner" class="sort-preview-banner" hidden>
       <span id="edSortPreviewText"></span>
       <button type="button" id="edSortApplyBtn" class="primary-btn" data-label="sortApplyBtn"></button>
       <button type="button" id="edSortCancelBtn" class="btn-delete" data-label="sortCancelBtn"></button>
-    </div>
-
-    <div class="manifest-toolbar" id="editorBatchToolbar" style="margin-bottom:12px">
-      <button type="button" id="edHealthCheckBtn" class="btn-select" data-label="healthCheck"></button>
-      <button type="button" id="edHealthStopBtn" data-label="healthStop" hidden></button>
-      <button type="button" id="batchFavBtn" data-label="batchFav"></button>
-      <button type="button" id="batchUnfavBtn" data-label="batchUnfav"></button>
-      <button type="button" id="batchHideBtn" data-label="batchHide"></button>
-      <button type="button" id="batchUnhideBtn" data-label="batchUnhide"></button>
-      <button type="button" id="batchLockBtn" data-label="batchLock"></button>
-      <button type="button" id="batchUnlockBtn" data-label="batchUnlock"></button>
-      <button type="button" id="batchRemoveBtn" class="btn-delete" data-label="batchRemove"></button>
-      <button type="button" id="edRemoveBrokenMainBtn" class="btn-delete" data-label="removeBrokenMain"></button>
-      <button type="button" id="batchDeleteCatalogBtn" class="btn-delete" data-label="batchDeleteCatalog"></button>
-    </div>
-    <div class="manifest-toolbar" style="margin-bottom:10px">
-      <button type="button" id="tkgsCategoriesBtn" class="btn-select" data-label="tkgsCategoriesBtn"></button>
-      <button type="button" id="tkgsExportBtn" data-label="tkgsExportBtn"></button>
-      <button type="button" id="tkgsImportBtn" data-label="tkgsImportBtn"></button>
-      <input type="file" id="tkgsImportFile" accept=".json,application/json" hidden>
-      <button type="button" id="tkgsInitialOrderBtn" class="btn-delete" data-label="tkgsInitialOrderBtn"></button>
     </div>
     <div id="edHealthBar" class="health-bar" hidden>
       <span id="edHealthText"></span>
@@ -297,6 +321,75 @@ tr.preview-moved td{background:rgba(240,179,66,0.12)}
         </thead>
         <tbody id="editorTableBody"></tbody>
       </table>
+    </div>
+  </div>
+
+  <!-- TAB 3: VIRTUAL REMOTE -->
+  <div id="tabContentRemote" hidden style="grid-column:1 / -1">
+    <div class="remote-card">
+      <div class="remote-status">
+        <div>
+          <strong data-label="remoteTitle"></strong>
+          <div id="remoteNowPlaying" class="meta" style="margin-top:4px"></div>
+          <div id="remotePipInfo" class="meta" style="margin-top:2px;color:#7ef0c7" hidden></div>
+        </div>
+        <button type="button" id="remoteBringFrontBtn" class="btn-select" data-label="remoteBringFront"></button>
+      </div>
+
+      <div class="remote-row">
+        <button type="button" data-rkey="82">MENU</button>
+        <button type="button" data-rkey="165">INFO</button>
+        <button type="button" data-rkey="172">GUIDE</button>
+        <button type="button" data-rkey="178">INPUT</button>
+        <button type="button" data-rkey="4">BACK</button>
+      </div>
+
+      <div class="remote-center">
+        <div class="remote-col">
+          <button type="button" data-vol="up" data-label="remoteVolUp"></button>
+          <button type="button" data-vol="mute" data-label="remoteMute"></button>
+          <button type="button" data-vol="down" data-label="remoteVolDown"></button>
+        </div>
+        <div class="remote-dpad">
+          <span></span>
+          <button type="button" data-rkey="19">▲</button>
+          <span></span>
+          <button type="button" data-rkey="21">◀</button>
+          <button type="button" data-rkey="23" class="remote-ok">OK</button>
+          <button type="button" data-rkey="22">▶</button>
+          <button type="button" data-rkey="23" data-rlong="1" data-label="remoteLongOk" style="grid-column:1 / -1;min-height:36px;font-size:12px"></button>
+          <span style="grid-column:1"></span>
+          <button type="button" data-rkey="20">▼</button>
+          <span></span>
+        </div>
+        <div class="remote-col">
+          <button type="button" data-rkey="166">CH +</button>
+          <button type="button" data-rkey="229">LAST</button>
+          <button type="button" data-rkey="167">CH -</button>
+        </div>
+      </div>
+
+      <div class="remote-row">
+        <button type="button" data-rkey="183" class="remote-color-red">Kırmızı</button>
+        <button type="button" data-rkey="184" class="remote-color-green">Yeşil / MultiView</button>
+        <button type="button" data-rkey="185" class="remote-color-yellow">Sarı / PiP Ses</button>
+        <button type="button" data-rkey="186" class="remote-color-blue">Mavi / Ayarlar</button>
+      </div>
+
+      <div class="remote-numpad">
+        <button type="button" data-rkey="8">1</button>
+        <button type="button" data-rkey="9">2</button>
+        <button type="button" data-rkey="10">3</button>
+        <button type="button" data-rkey="11">4</button>
+        <button type="button" data-rkey="12">5</button>
+        <button type="button" data-rkey="13">6</button>
+        <button type="button" data-rkey="14">7</button>
+        <button type="button" data-rkey="15">8</button>
+        <button type="button" data-rkey="16">9</button>
+        <button type="button" data-rkey="85">⏯</button>
+        <button type="button" data-rkey="7">0</button>
+        <button type="button" data-rkey="176">⚙</button>
+      </div>
     </div>
   </div>
 
@@ -390,6 +483,7 @@ let dragDropPosition = 'before';
 let edPage = 0, edTotal = 0, edTotalAll = 0, edPageSize = 100, edFilter = 'all', edSourceType = 'all', edDebounce = null, edSelectedKeys = new Set(), currentEdChannels = [];
 let edSortPreview = null;
 let healthPollTimer = null;
+let remotePollTimer = null;
 
 function createHealthBadge(health, detail) {
   const span = document.createElement('span');
@@ -484,6 +578,15 @@ async function playChannelOnTv(key, name) {
   } catch(e) { status(e.message); }
 }
 
+async function playChannelInPip(key, name) {
+  try {
+    const res = await request('/command', { action: 'play_channel_pip', key: key });
+    const shownName = (res && res.name) || name || '';
+    const msg = (L.playingInPip || 'TV\'de PiP açıldı: %1$s').replace('%1$s', shownName);
+    status(msg);
+  } catch(e) { status(e.message); }
+}
+
 async function startHealthCheck(payload) {
   try {
     const snap = await request('/command', { action: 'health_check_start', ...payload });
@@ -554,11 +657,17 @@ $('navTabs').querySelectorAll('.nav-tab').forEach(btn => {
     activeTab = btn.dataset.tab;
     $('tabContentSources').hidden = (activeTab !== 'sources');
     $('tabContentEditor').hidden = (activeTab !== 'editor');
+    $('tabContentRemote').hidden = (activeTab !== 'remote');
+    if (remotePollTimer) { clearInterval(remotePollTimer); remotePollTimer = null; }
     if (activeTab === 'editor') {
       loadEditorCategories();
       loadEditorChannels();
     } else {
       clearSortPreview(false);
+    }
+    if (activeTab === 'remote') {
+      refreshRemoteState();
+      remotePollTimer = setInterval(refreshRemoteState, 3000);
     }
   };
 });
@@ -1020,6 +1129,13 @@ function renderSelectionTable(channels) {
     playBtn.onclick = () => playChannelOnTv(ch.key, ch.name);
     rowActWrap.append(playBtn);
 
+    const pipBtn = document.createElement('button');
+    pipBtn.className = 'btn-icon btn-select';
+    pipBtn.textContent = '⧉';
+    pipBtn.title = L.playInPip || 'TV\'de PiP Aç';
+    pipBtn.onclick = () => playChannelInPip(ch.key, ch.name);
+    rowActWrap.append(pipBtn);
+
     const checkBtn = document.createElement('button');
     checkBtn.className = 'btn-icon';
     checkBtn.textContent = '🩺';
@@ -1432,6 +1548,15 @@ function renderEditorTable(channels) {
     actWrap.append(edPlayBtn);
 
     if (ch.isIptv) {
+      const edPipBtn = document.createElement('button');
+      edPipBtn.className = 'btn-icon btn-select';
+      edPipBtn.textContent = '⧉';
+      edPipBtn.title = L.playInPip || 'TV\'de PiP Aç';
+      edPipBtn.onclick = () => playChannelInPip(ch.key, ch.name);
+      actWrap.append(edPipBtn);
+    }
+
+    if (ch.isIptv) {
       const edCheckBtn = document.createElement('button');
       edCheckBtn.className = 'btn-icon';
       edCheckBtn.textContent = '🩺';
@@ -1812,4 +1937,60 @@ document.querySelectorAll('.filter-btn').forEach(btn => {
     loadEditorChannels();
   };
 });
+
+$('edToggleFiltersBtn').onclick = () => {
+  const panel = $('editorCollapsibleControls');
+  const nextHidden = !panel.hidden;
+  panel.hidden = nextHidden;
+  $('edToggleFiltersBtn').setAttribute('aria-expanded', String(!nextHidden));
+};
+
+async function refreshRemoteState() {
+  if (!token || activeTab !== 'remote') return;
+  try {
+    const s = await request('/command', { action: 'remote_state' });
+    if (s.channelName) {
+      const num = s.channelNumber ? (s.channelNumber + ' · ') : '';
+      const prog = s.program ? (' — ' + s.program) : '';
+      $('remoteNowPlaying').textContent = num + s.channelName + prog;
+    } else {
+      $('remoteNowPlaying').textContent = L.remoteNoPlayback || 'Şu anda aktif oynatma yok.';
+    }
+    const pipEl = $('remotePipInfo');
+    if (s.pipActive && s.pipChannelName) {
+      pipEl.textContent = 'PiP: ' + s.pipChannelName + (s.pipAudioActive ? ' 🔊' : ' 🔇');
+      pipEl.hidden = false;
+    } else if (s.multiViewActive) {
+      pipEl.textContent = 'Multi-View aktif';
+      pipEl.hidden = false;
+    } else {
+      pipEl.hidden = true;
+    }
+  } catch(e) {}
+}
+
+document.querySelectorAll('#tabContentRemote button[data-rkey]').forEach(btn => {
+  btn.onclick = async () => {
+    try {
+      const keyCode = parseInt(btn.dataset.rkey, 10);
+      const longPress = btn.dataset.rlong === '1';
+      await request('/command', { action: 'remote_key', keyCode, longPress });
+      setTimeout(refreshRemoteState, 350);
+    } catch(e) { status(e.message); }
+  };
+});
+
+document.querySelectorAll('#tabContentRemote button[data-vol]').forEach(btn => {
+  btn.onclick = async () => {
+    try {
+      await request('/command', { action: 'remote_volume', direction: btn.dataset.vol });
+    } catch(e) { status(e.message); }
+  };
+});
+
+$('remoteBringFrontBtn').onclick = async () => {
+  try {
+    await request('/command', { action: 'remote_bring_front' });
+  } catch(e) { status(e.message); }
+};
 </script></body></html>

@@ -2,7 +2,9 @@ package com.tvapp.livetv.web
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.net.Uri
+import android.view.KeyEvent
 import com.tvapp.livetv.MainActivity
 import com.tvapp.livetv.R
 import com.tvapp.livetv.data.IptvImportProgress
@@ -278,6 +280,107 @@ internal class IptvWebManager(
                 JSONObject()
                     .put("success", true)
                     .put("name", kanalAdi)
+                    .toString(),
+            )
+        }
+        if (action == "play_channel_pip") {
+            sessionTimeout.touch()
+            val key = data.optString("key").trim()
+            if (key.isBlank()) return WebReply(400, JSONObject().put("success", false).toString())
+            val kanal = withContext(Dispatchers.IO) {
+                repository.channel(key)
+                    ?: channelRepository.channels(includeHidden = true)
+                        .getOrElse { emptyList() }
+                        .firstOrNull { it.sourceKey == key }
+            } ?: return WebReply(404, JSONObject().put("success", false).put("error", "Channel not found").toString())
+            if (kanal.source != com.tvapp.livetv.model.LiveChannel.Source.IPTV || kanal.isVodContent()) {
+                return WebReply(400, JSONObject().put("success", false).toString())
+            }
+            val canliIletildi = WebAdminHost.pipOynatmaIstegiGonder(key)
+            if (!canliIletildi) {
+                runCatching {
+                    val intent = Intent(context, MainActivity::class.java).apply {
+                        setData(Uri.parse("tvapp://channel?sourceKey=${Uri.encode(key)}&pip=1"))
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP,
+                        )
+                    }
+                    context.startActivity(intent)
+                }
+            }
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("success", true)
+                    .put("name", kanal.displayName)
+                    .toString(),
+            )
+        }
+        if (action == "remote_key") {
+            sessionTimeout.touch()
+            val keyCode = data.optInt("keyCode", -1)
+            val longPress = data.optBoolean("longPress", false)
+            if (keyCode !in IZINLI_KUMANDA_TUSLARI) {
+                return WebReply(400, JSONObject().put("success", false).toString())
+            }
+            val iletildi = WebAdminHost.kumandaTusuIstegiGonder(keyCode, longPress)
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("success", true)
+                    .put("delivered", iletildi)
+                    .toString(),
+            )
+        }
+        if (action == "remote_volume") {
+            sessionTimeout.touch()
+            val dir = data.optString("direction", "").lowercase()
+            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                ?: return WebReply(500, JSONObject().put("success", false).toString())
+            val adjust = when (dir) {
+                "up" -> AudioManager.ADJUST_RAISE
+                "down" -> AudioManager.ADJUST_LOWER
+                "mute" -> AudioManager.ADJUST_TOGGLE_MUTE
+                else -> return WebReply(400, JSONObject().put("success", false).toString())
+            }
+            runCatching {
+                audioManager.adjustStreamVolume(
+                    AudioManager.STREAM_MUSIC,
+                    adjust,
+                    AudioManager.FLAG_SHOW_UI,
+                )
+            }
+            return WebReply(200, JSONObject().put("success", true).toString())
+        }
+        if (action == "remote_bring_front") {
+            sessionTimeout.touch()
+            runCatching {
+                val intent = Intent(context, MainActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP,
+                    )
+                }
+                context.startActivity(intent)
+            }
+            return WebReply(200, JSONObject().put("success", true).toString())
+        }
+        if (action == "remote_state") {
+            sessionTimeout.touch()
+            val durum = WebAdminHost.canliDurumOku()
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("channelName", durum.kanalAdi)
+                    .put("channelNumber", durum.kanalNo)
+                    .put("program", durum.programAdi)
+                    .put("pipActive", durum.pipAktif)
+                    .put("pipChannelName", durum.pipKanalAdi)
+                    .put("pipAudioActive", durum.pipSesAktif)
+                    .put("multiViewActive", durum.multiViewAktif)
                     .toString(),
             )
         }
@@ -1203,8 +1306,54 @@ internal class IptvWebManager(
             "sortNoChanges" to R.string.web_sort_no_changes,
             "sortApplied" to R.string.web_sort_applied,
             "sortNeedSelection" to R.string.web_sort_need_selection,
+            "tabRemote" to R.string.web_tab_remote,
+            "playInPip" to R.string.web_play_in_pip,
+            "playingInPip" to R.string.web_playing_in_pip,
+            "filtersToggle" to R.string.web_filters_toggle,
+            "remoteTitle" to R.string.web_remote_title,
+            "remoteBringFront" to R.string.web_remote_bring_front,
+            "remoteNoPlayback" to R.string.web_remote_no_playback,
+            "remoteVolUp" to R.string.web_remote_vol_up,
+            "remoteVolDown" to R.string.web_remote_vol_down,
+            "remoteMute" to R.string.web_remote_mute,
+            "remoteLongOk" to R.string.web_remote_long_ok,
+            "remotePipAudio" to R.string.web_remote_pip_audio,
+            "remotePipSwap" to R.string.web_remote_pip_swap,
+            "remotePipClose" to R.string.web_remote_pip_close,
         )
         private const val MAX_HEALTH_CHECK_KEYS = 1000
         private const val KATALOG_TARAMA_SAYFA_BOYUTU = 2000
+        private val IZINLI_KUMANDA_TUSLARI = setOf(
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_BACK,
+            KeyEvent.KEYCODE_CHANNEL_UP,
+            KeyEvent.KEYCODE_CHANNEL_DOWN,
+            KeyEvent.KEYCODE_INFO,
+            KeyEvent.KEYCODE_GUIDE,
+            KeyEvent.KEYCODE_MENU,
+            KeyEvent.KEYCODE_TV_INPUT,
+            KeyEvent.KEYCODE_SETTINGS,
+            KeyEvent.KEYCODE_LAST_CHANNEL,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            KeyEvent.KEYCODE_PROG_RED,
+            KeyEvent.KEYCODE_PROG_GREEN,
+            KeyEvent.KEYCODE_PROG_YELLOW,
+            KeyEvent.KEYCODE_PROG_BLUE,
+            KeyEvent.KEYCODE_0,
+            KeyEvent.KEYCODE_1,
+            KeyEvent.KEYCODE_2,
+            KeyEvent.KEYCODE_3,
+            KeyEvent.KEYCODE_4,
+            KeyEvent.KEYCODE_5,
+            KeyEvent.KEYCODE_6,
+            KeyEvent.KEYCODE_7,
+            KeyEvent.KEYCODE_8,
+            KeyEvent.KEYCODE_9,
+        )
     }
 }

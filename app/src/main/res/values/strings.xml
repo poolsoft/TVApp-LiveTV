@@ -1157,4 +1157,23 @@
     <string name="multiview_category_pick">Kategori Seç</string>
     <string name="multiview_done_action">Tamamla</string>
     <string name="multiview_replace_page_count">%1$d kanal · Sayfa %2$d</string>
+    <string name="pip_swap_with_main">Ana Ekranla Yer Değiştir</string>
+    <string name="pip_close_action">PiP\'i Kapat</string>
+    <string name="web_service_channel_name">Web Yönetimi Servisi</string>
+    <string name="web_service_running">Web yönetimi ve sanal kumanda aktif</string>
+    <string name="web_service_running_at">Web yönetimi açık: %1$s</string>
+    <string name="web_tab_remote">Kumanda</string>
+    <string name="web_play_in_pip">TV\'de PiP Aç</string>
+    <string name="web_playing_in_pip">TV\'de PiP açıldı: %1$s</string>
+    <string name="web_filters_toggle">⚙ Filtreler ve Araçlar</string>
+    <string name="web_remote_title">TV Durumu</string>
+    <string name="web_remote_bring_front">TVApp\'i Öne Getir</string>
+    <string name="web_remote_no_playback">Şu anda aktif oynatma yok.</string>
+    <string name="web_remote_vol_up">Ses +</string>
+    <string name="web_remote_vol_down">Ses -</string>
+    <string name="web_remote_mute">Sessiz</string>
+    <string name="web_remote_long_ok">Uzun OK (Menü)</string>
+    <string name="web_remote_pip_audio">PiP Sesi</string>
+    <string name="web_remote_pip_swap">PiP Yer Değiştir</string>
+    <string name="web_remote_pip_close">PiP Kapat</string>
 </resources>

@@ -20,6 +20,10 @@ object WebAdminHost {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val veriDegisimDinleyicileri = CopyOnWriteArrayList<() -> Unit>()
     private val oynatmaIstekDinleyicileri = CopyOnWriteArrayList<(String) -> Unit>()
+    private val pipIstekDinleyicileri = CopyOnWriteArrayList<(String) -> Unit>()
+    private val kumandaIstekDinleyicileri = CopyOnWriteArrayList<(Int, Boolean) -> Unit>()
+    @Volatile var canliDurumSaglayici: (() -> CanliOynatmaDurumu)? = null
+    private var pendingStartedCallbacks = CopyOnWriteArrayList<(Pair<String, String>?) -> Unit>()
     private var webManager: IptvWebManager? = null
     private var startJob: Job? = null
     private var activeUrl: String? = null
@@ -42,8 +46,22 @@ object WebAdminHost {
             onStarted?.invoke(existing)
             return
         }
+        val appContext = context.applicationContext
+        if (onStarted != null) pendingStartedCallbacks.add(onStarted)
+        runCatching {
+            WebAdminForegroundService.start(appContext)
+        }.onFailure {
+            startPersistentInternal(appContext)
+        }
+    }
+
+    internal fun startPersistentInternal(context: Context) {
+        val existing = activeSession()
+        if (existing != null) {
+            notifyStartedCallbacks(existing)
+            return
+        }
         if (startJob?.isActive == true) {
-            onStarted?.invoke(null)
             return
         }
         val appContext = context.applicationContext
@@ -57,7 +75,7 @@ object WebAdminHost {
                 uiListener?.invoke(busy, message, changed)
             },
             onExpired = {
-                stopPersistent()
+                stopPersistent(appContext)
             },
         )
         webManager = manager
@@ -67,20 +85,33 @@ object WebAdminHost {
                 val session = manager.start()
                 activeUrl = session.first
                 activeCode = session.second
-                onStarted?.invoke(session)
+                notifyStartedCallbacks(session)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 CrashReportStore(appContext).recordDebug(
                     "WEB_ADMIN_PERSISTENT_FAILURE | ${error.javaClass.simpleName}: ${error.message}",
                 )
-                stopPersistent()
-                onStarted?.invoke(null)
+                stopPersistentInternal()
+                notifyStartedCallbacks(null)
             }
         }
     }
 
-    fun stopPersistent() {
+    private fun notifyStartedCallbacks(session: Pair<String, String>?) {
+        val callbacks = pendingStartedCallbacks.toList()
+        pendingStartedCallbacks.clear()
+        callbacks.forEach { cb -> runCatching { cb(session) } }
+    }
+
+    fun stopPersistent(context: Context? = null) {
+        if (context != null) {
+            runCatching { WebAdminForegroundService.stop(context) }
+        }
+        stopPersistentInternal()
+    }
+
+    internal fun stopPersistentInternal() {
         startJob?.cancel()
         startJob = null
         webManager?.stop()
@@ -88,6 +119,7 @@ object WebAdminHost {
         activeUrl = null
         activeCode = null
         lastMessage = ""
+        pendingStartedCallbacks.clear()
     }
 
     fun activeSession(): Pair<String, String>? {
@@ -135,4 +167,49 @@ object WebAdminHost {
         }
         return true
     }
+
+    fun pipOynatmaDinleyicisiEkle(dinleyici: (String) -> Unit) {
+        pipIstekDinleyicileri.addIfAbsent(dinleyici)
+    }
+
+    fun pipOynatmaDinleyicisiKaldir(dinleyici: (String) -> Unit) {
+        pipIstekDinleyicileri.remove(dinleyici)
+    }
+
+    fun pipOynatmaIstegiGonder(sourceKey: String): Boolean {
+        if (sourceKey.isBlank() || pipIstekDinleyicileri.isEmpty()) return false
+        pipIstekDinleyicileri.forEach { dinleyici ->
+            runCatching { dinleyici(sourceKey) }
+        }
+        return true
+    }
+
+    fun kumandaTusuDinleyicisiEkle(dinleyici: (Int, Boolean) -> Unit) {
+        kumandaIstekDinleyicileri.addIfAbsent(dinleyici)
+    }
+
+    fun kumandaTusuDinleyicisiKaldir(dinleyici: (Int, Boolean) -> Unit) {
+        kumandaIstekDinleyicileri.remove(dinleyici)
+    }
+
+    fun kumandaTusuIstegiGonder(keyCode: Int, longPress: Boolean): Boolean {
+        if (kumandaIstekDinleyicileri.isEmpty()) return false
+        kumandaIstekDinleyicileri.forEach { dinleyici ->
+            runCatching { dinleyici(keyCode, longPress) }
+        }
+        return true
+    }
+
+    fun canliDurumOku(): CanliOynatmaDurumu =
+        runCatching { canliDurumSaglayici?.invoke() }.getOrNull() ?: CanliOynatmaDurumu()
+
+    data class CanliOynatmaDurumu(
+        val kanalAdi: String = "",
+        val kanalNo: String = "",
+        val programAdi: String = "",
+        val pipAktif: Boolean = false,
+        val pipKanalAdi: String = "",
+        val pipSesAktif: Boolean = false,
+        val multiViewAktif: Boolean = false,
+    )
 }

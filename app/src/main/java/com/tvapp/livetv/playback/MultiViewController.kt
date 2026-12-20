@@ -334,6 +334,24 @@ class MultiViewController(
         }
     }
 
+    fun showPipActionsDialog() {
+        if (!iptvOverlayActive) return
+        val actions = listOf(
+            activity.getString(R.string.pip_channel_change) to { showPipChannelReplacementPicker() },
+            activity.getString(R.string.pip_swap_with_main) to { swapOverlayWithMain() },
+            activity.getString(R.string.pip_to_multiview) to { switchOverlayToMultiView() },
+            activity.getString(R.string.pip_close_action) to { stopIptvOverlay() },
+        )
+        val themedContext = ContextThemeWrapper(activity, R.style.Theme_TVApp_Dialog)
+        AlertDialog.Builder(themedContext, R.style.Theme_TVApp_Dialog)
+            .setTitle(iptvOverlayChannel?.displayName ?: activity.getString(R.string.iptv_pip))
+            .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
+                actions.getOrNull(which)?.second?.invoke()
+            }
+            .setNegativeButton(R.string.close, null)
+            .show()
+    }
+
     fun zapIptvOverlayChannel(offset: Int) {
         if (!iptvOverlayActive) return
         val currentPip = iptvOverlayChannel ?: return

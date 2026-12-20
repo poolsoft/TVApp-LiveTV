@@ -539,6 +539,16 @@ class MainActivity : TvRemoteActivity() {
             if (!isDestroyed) webtenKanalOynat(sourceKey)
         }
     }
+    private val webPipDinleyicisi: (String) -> Unit = { sourceKey ->
+        runOnUiThread {
+            if (!isDestroyed) webtenKanalPipOynat(sourceKey)
+        }
+    }
+    private val webKumandaDinleyicisi: (Int, Boolean) -> Unit = { keyCode, longPress ->
+        runOnUiThread {
+            if (!isDestroyed) webKumandaTusuUygula(keyCode, longPress)
+        }
+    }
     private val healthStoreListener: (com.tvapp.livetv.web.StreamHealthResult) -> Unit = { result ->
         runOnUiThread {
             if (!isDestroyed && ::adapter.isInitialized) {
@@ -701,6 +711,19 @@ class MainActivity : TvRemoteActivity() {
         com.tvapp.livetv.web.IptvChannelHealthStore.addListener(healthStoreListener)
         com.tvapp.livetv.web.WebAdminHost.veriDegisimDinleyicisiEkle(webVeriDegisimDinleyicisi)
         com.tvapp.livetv.web.WebAdminHost.oynatmaDinleyicisiEkle(webOynatmaDinleyicisi)
+        com.tvapp.livetv.web.WebAdminHost.pipOynatmaDinleyicisiEkle(webPipDinleyicisi)
+        com.tvapp.livetv.web.WebAdminHost.kumandaTusuDinleyicisiEkle(webKumandaDinleyicisi)
+        com.tvapp.livetv.web.WebAdminHost.canliDurumSaglayici = {
+            com.tvapp.livetv.web.WebAdminHost.CanliOynatmaDurumu(
+                kanalAdi = currentChannel?.displayName.orEmpty(),
+                kanalNo = currentChannel?.displayNumber.orEmpty(),
+                programAdi = currentChannel?.sourceKey?.let { currentPrograms[it]?.title }.orEmpty(),
+                pipAktif = iptvOverlayActive,
+                pipKanalAdi = iptvOverlayChannel?.displayName.orEmpty(),
+                pipSesAktif = multiViewController.iptvOverlayAudioActive,
+                multiViewAktif = iptvGridActive,
+            )
+        }
         lifecycleScope.launch {
             com.tvapp.livetv.web.IptvChannelHealthStore.ensureLoaded(this@MainActivity)
             if (::adapter.isInitialized) {
@@ -6864,6 +6887,8 @@ class MainActivity : TvRemoteActivity() {
             statusRetryAction?.invoke()
         }
         override fun isIptvOverlayActive(): Boolean = iptvOverlayActive
+        override fun isIptvOverlayAudioActive(): Boolean = multiViewController.iptvOverlayAudioActive
+        override fun showPipActionsDialog() = multiViewController.showPipActionsDialog()
         override fun setIptvOverlayAudio(pipActive: Boolean) =
             multiViewController.setOverlayAudioActive(pipActive)
         override fun toggleIptvOverlayAudio() =
@@ -7074,6 +7099,9 @@ class MainActivity : TvRemoteActivity() {
         com.tvapp.livetv.web.IptvChannelHealthStore.removeListener(healthStoreListener)
         com.tvapp.livetv.web.WebAdminHost.veriDegisimDinleyicisiKaldir(webVeriDegisimDinleyicisi)
         com.tvapp.livetv.web.WebAdminHost.oynatmaDinleyicisiKaldir(webOynatmaDinleyicisi)
+        com.tvapp.livetv.web.WebAdminHost.pipOynatmaDinleyicisiKaldir(webPipDinleyicisi)
+        com.tvapp.livetv.web.WebAdminHost.kumandaTusuDinleyicisiKaldir(webKumandaDinleyicisi)
+        com.tvapp.livetv.web.WebAdminHost.canliDurumSaglayici = null
         webDegisimJob?.cancel()
         saveCurrentIptvResumePosition()
         if (::debugLog.isInitialized) {
@@ -7179,6 +7207,43 @@ class MainActivity : TvRemoteActivity() {
                 selectChannel(cozulen)
                 showInfoBar()
             }
+        }
+    }
+
+    private fun webtenKanalPipOynat(sourceKey: String) {
+        if (sourceKey.isBlank()) return
+        if (vodMode) vodMode = false
+        val listede = normalPanelIndeksHaritasi[sourceKey]?.let { normalPanelChannels.getOrNull(it) }
+            ?: channels.firstOrNull { it.sourceKey == sourceKey }
+        if (listede != null) {
+            startIptvOverlay(listede)
+            return
+        }
+        lifecycleScope.launch {
+            val cozulen = withContext(Dispatchers.IO) {
+                iptvRepository.channel(sourceKey)?.let { iptvRepository.withSourceHeaders(it) }
+                    ?: repository.channels(includeHidden = true).getOrNull()
+                        ?.firstOrNull { it.sourceKey == sourceKey }
+            }
+            if (cozulen != null && !isDestroyed) {
+                startIptvOverlay(cozulen)
+            }
+        }
+    }
+
+    private fun webKumandaTusuUygula(keyCode: Int, longPress: Boolean) {
+        val downTime = SystemClock.uptimeMillis()
+        dispatchKeyEvent(KeyEvent(downTime, downTime, KeyEvent.ACTION_DOWN, keyCode, 0))
+        if (longPress) {
+            val holdMs = android.view.ViewConfiguration.getLongPressTimeout().toLong() + 80L
+            binding.root.postDelayed({
+                if (!isDestroyed) {
+                    val upTime = SystemClock.uptimeMillis()
+                    dispatchKeyEvent(KeyEvent(downTime, upTime, KeyEvent.ACTION_UP, keyCode, 0))
+                }
+            }, holdMs)
+        } else {
+            dispatchKeyEvent(KeyEvent(downTime, downTime, KeyEvent.ACTION_UP, keyCode, 0))
         }
     }
 

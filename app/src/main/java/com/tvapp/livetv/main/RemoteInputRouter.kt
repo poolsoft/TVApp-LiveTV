@@ -216,7 +216,13 @@ class RemoteInputRouter(
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 okKeyGate.onDown(
                     event.keyCode,
-                    onLongPress = { env.showQuickHubDialog() },
+                    onLongPress = {
+                        if (env.isIptvOverlayActive() && env.isIptvOverlayAudioActive()) {
+                            env.showPipActionsDialog()
+                        } else {
+                            env.showQuickHubDialog()
+                        }
+                    },
                     onShortPress = { env.toggleChannelPanel() },
                 )
             } else if (event.action == KeyEvent.ACTION_UP) {
@@ -555,6 +561,8 @@ interface RemoteInputEnv {
     fun isPlaybackErrorVisible(): Boolean
     fun retryPlaybackFromError()
     fun isIptvOverlayActive(): Boolean = false
+    fun isIptvOverlayAudioActive(): Boolean = false
+    fun showPipActionsDialog() {}
     fun setIptvOverlayAudio(pipActive: Boolean) {}
     fun toggleIptvOverlayAudio() {}
     fun swapIptvOverlayWithMain() {}
