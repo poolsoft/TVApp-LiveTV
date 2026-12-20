@@ -24,6 +24,8 @@ import com.tvapp.livetv.MainActivity
 import com.tvapp.livetv.R
 import com.tvapp.livetv.diagnostics.CrashReportStore
 import com.tvapp.livetv.platform.DeviceResourcePolicy
+import com.tvapp.livetv.data.IptvPageAnchor
+import com.tvapp.livetv.data.IptvPageDirection
 import com.tvapp.livetv.data.IptvRepository
 import com.tvapp.livetv.databinding.ActivityMainBinding
 import com.tvapp.livetv.model.LiveChannel
@@ -515,7 +517,12 @@ class MultiViewController(
 
         fun addChannels() {
             dialog?.dismiss()
-            beginMultiViewChannelSelection()
+            showIndependentChannelBrowserDialog(
+                titleRes = R.string.multiview_add_channels,
+                multiSelect = true,
+                iptvOnly = false,
+                onMultiDone = { showIptvGridPicker(multiViewDraft.values.toList()) },
+            )
         }
 
         fun clearSelection() {
@@ -1098,121 +1105,404 @@ class MultiViewController(
         val hasOtherTif = gridChannels.withIndex().any {
             it.index != targetIndex && it.value.source == LiveChannel.Source.TIF
         }
-        val choices = availableMultiViewChannels().filter { candidate ->
-            gridChannels.none { it.sourceKey == candidate.sourceKey } &&
-                (!hasOtherTif || candidate.source != LiveChannel.Source.TIF)
-        }
-        showChannelReplacementDialog(
+        showIndependentChannelBrowserDialog(
             titleRes = R.string.grid_channel_change,
-            choices = choices,
-            allowSourceFilter = true,
-        ) { selected ->
-            replaceIptvGridChannel(targetIndex, selected)
-        }
+            multiSelect = false,
+            iptvOnly = false,
+            excludeKeys = gridChannels.map { it.sourceKey }.toSet(),
+            forbidTif = hasOtherTif,
+            onSingleSelected = { selected ->
+                replaceIptvGridChannel(targetIndex, selected)
+            },
+        )
     }
 
     fun showPipChannelReplacementPicker() {
         if (!iptvOverlayActive) return
-        val mainKey = getCurrentChannel()?.sourceKey
-        val pipKey = iptvOverlayChannel?.sourceKey
-        val choices = availableMultiViewChannels().filter { candidate ->
-            candidate.source == LiveChannel.Source.IPTV &&
-                candidate.sourceKey != mainKey &&
-                candidate.sourceKey != pipKey
-        }
-        showChannelReplacementDialog(
+        showIndependentChannelBrowserDialog(
             titleRes = R.string.pip_channel_change,
-            choices = choices,
-            allowSourceFilter = false,
-        ) { selected ->
-            startIptvOverlay(selected)
-        }
+            multiSelect = false,
+            iptvOnly = true,
+            excludeKeys = setOfNotNull(getCurrentChannel()?.sourceKey, iptvOverlayChannel?.sourceKey),
+            forbidTif = true,
+            onSingleSelected = { selected ->
+                startIptvOverlay(selected)
+            },
+        )
     }
 
-    private fun showChannelReplacementDialog(
+    private data class IndependentSourceOption(
+        val id: Long?,
+        val name: String,
+    )
+
+    private fun showIndependentChannelBrowserDialog(
         titleRes: Int,
-        choices: List<LiveChannel>,
-        allowSourceFilter: Boolean,
-        onSelected: (LiveChannel) -> Unit,
+        multiSelect: Boolean,
+        iptvOnly: Boolean,
+        excludeKeys: Set<String> = emptySet(),
+        forbidTif: Boolean = false,
+        onSingleSelected: ((LiveChannel) -> Unit)? = null,
+        onMultiDone: (() -> Unit)? = null,
     ) {
-        if (choices.isEmpty()) {
-            Toast.makeText(activity, R.string.multiview_replace_no_channels, Toast.LENGTH_SHORT).show()
-            return
-        }
         val themedContext = ContextThemeWrapper(activity, R.style.Theme_TVApp_Dialog)
         val dialogView = LayoutInflater.from(themedContext)
             .inflate(R.layout.dialog_multiview_channel_replace, null)
         val titleView = dialogView.findViewById<TextView>(R.id.replace_title)
+        val sourceButton = dialogView.findViewById<TextView>(R.id.replace_source_button)
+        val categoryButton = dialogView.findViewById<TextView>(R.id.replace_category_button)
         val searchEdit = dialogView.findViewById<EditText>(R.id.replace_search)
-        val filterRow = dialogView.findViewById<View>(R.id.replace_filter_row)
-        val filterAll = dialogView.findViewById<TextView>(R.id.replace_filter_all)
-        val filterTif = dialogView.findViewById<TextView>(R.id.replace_filter_tif)
-        val filterIptv = dialogView.findViewById<TextView>(R.id.replace_filter_iptv)
         val countView = dialogView.findViewById<TextView>(R.id.replace_count)
+        val prevPageButton = dialogView.findViewById<TextView>(R.id.replace_prev_page)
+        val nextPageButton = dialogView.findViewById<TextView>(R.id.replace_next_page)
         val recyclerView = dialogView.findViewById<RecyclerView>(R.id.replace_recycler)
+        val hintYellow = dialogView.findViewById<View>(R.id.replace_hint_yellow)
+        val hintBlue = dialogView.findViewById<View>(R.id.replace_hint_blue)
+        val hintGreen = dialogView.findViewById<View>(R.id.replace_hint_green)
 
         titleView.setText(titleRes)
-        val hasBothSources = allowSourceFilter &&
-            choices.any { it.source == LiveChannel.Source.TIF } &&
-            choices.any { it.source == LiveChannel.Source.IPTV }
-        filterRow.visibility = if (hasBothSources) View.VISIBLE else View.GONE
+        hintGreen.visibility = if (multiSelect) View.VISIBLE else View.GONE
 
-        var selectedSourceFilter: LiveChannel.Source? = null
-        lateinit var dialog: AlertDialog
-        val adapter = MultiViewChannelAdapter(showCheckboxes = false) { selected, _ ->
-            dialog.dismiss()
-            onSelected(selected)
+        val mainListLabel = activity.getString(R.string.multiview_source_main_list)
+        val allCategoriesLabel = activity.getString(R.string.multiview_filter_all)
+        val tifFilterToken = "__SOURCE_TIF__"
+        val iptvFilterToken = "__SOURCE_IPTV__"
+
+        var sourceOptions = listOf(IndependentSourceOption(null, mainListLabel))
+        var selectedSource = sourceOptions.first()
+        var selectedCategoryToken: String? = null
+        var availableCategories: List<String> = emptyList()
+        var currentPage = 0
+        var totalMatching = 0
+        var hasPrevious = false
+        var hasNext = false
+        var firstAnchor: IptvPageAnchor? = null
+        var lastAnchor: IptvPageAnchor? = null
+        var currentItems: List<LiveChannel> = emptyList()
+        var loadJob: Job? = null
+        var searchDebounceJob: Job? = null
+        var activeDialog: AlertDialog? = null
+
+        lateinit var adapter: MultiViewChannelAdapter
+
+        fun categoryDisplayName(token: String?): String = when (token) {
+            null -> allCategoriesLabel
+            tifFilterToken -> activity.getString(R.string.multiview_filter_tif)
+            iptvFilterToken -> activity.getString(R.string.multiview_filter_iptv)
+            else -> token
+        }
+
+        fun updateHeaderLabels() {
+            sourceButton.text = activity.getString(R.string.multiview_source_label, selectedSource.name)
+            categoryButton.text = activity.getString(
+                R.string.multiview_category_label,
+                categoryDisplayName(selectedCategoryToken),
+            )
+            prevPageButton.visibility = if (hasPrevious) View.VISIBLE else View.GONE
+            nextPageButton.visibility = if (hasNext) View.VISIBLE else View.GONE
+            val countText = if (selectedSource.id != null && (hasPrevious || hasNext || currentPage > 0)) {
+                activity.getString(R.string.multiview_replace_page_count, totalMatching, currentPage + 1)
+            } else {
+                activity.getString(R.string.multiview_replace_count, totalMatching)
+            }
+            countView.text = if (multiSelect) {
+                "$countText · ${activity.getString(R.string.multiview_selection_count, multiViewDraft.size)}"
+            } else {
+                countText
+            }
+        }
+
+        fun loadChannels(direction: IptvPageDirection = IptvPageDirection.FIRST) {
+            loadJob?.cancel()
+            val query = searchEdit.text?.toString()?.trim().orEmpty()
+            val sourceId = selectedSource.id
+            if (sourceId == null) {
+                val base = getAllChannels().asSequence()
+                    .filter { it.source == LiveChannel.Source.TIF || it.source == LiveChannel.Source.IPTV }
+                    .filter { !it.isVodContent() }
+                    .filterNot { it.sourceKey in excludeKeys }
+                    .filterNot(isChannelLocked)
+                    .filter { !iptvOnly || it.source == LiveChannel.Source.IPTV }
+                    .filter { !forbidTif || it.source != LiveChannel.Source.TIF }
+                    .filter { ch ->
+                        when (selectedCategoryToken) {
+                            null -> true
+                            tifFilterToken -> ch.source == LiveChannel.Source.TIF
+                            iptvFilterToken -> ch.source == LiveChannel.Source.IPTV
+                            else -> ch.groupTitle == selectedCategoryToken
+                        }
+                    }
+                    .filter { ch ->
+                        query.isEmpty() ||
+                            ch.displayName.contains(query, ignoreCase = true) ||
+                            ch.displayNumber.contains(query, ignoreCase = true)
+                    }
+                    .distinctBy { it.sourceKey }
+                    .toList()
+                currentItems = base
+                totalMatching = base.size
+                currentPage = 0
+                hasPrevious = false
+                hasNext = false
+                firstAnchor = null
+                lastAnchor = null
+                adapter.submitList(base, if (multiSelect) multiViewDraft else emptyMap())
+                updateHeaderLabels()
+                return
+            }
+
+            val anchor = when (direction) {
+                IptvPageDirection.NEXT -> lastAnchor
+                IptvPageDirection.PREVIOUS -> firstAnchor
+                else -> null
+            }
+            if ((direction == IptvPageDirection.NEXT || direction == IptvPageDirection.PREVIOUS) && anchor == null) {
+                return
+            }
+
+            loadJob = scope.launch {
+                val categoryParam = selectedCategoryToken?.takeIf {
+                    it != tifFilterToken && it != iptvFilterToken
+                }
+                val (count, page) = withContext(Dispatchers.IO) {
+                    val total = iptvRepository.libraryChannelCount(
+                        sourceId = sourceId,
+                        category = categoryParam,
+                        contentType = "LIVE",
+                        query = query,
+                    )
+                    val loaded = iptvRepository.libraryLiveChannelsWindow(
+                        sourceId = sourceId,
+                        category = categoryParam,
+                        contentType = "LIVE",
+                        limit = INDEPENDENT_PICKER_PAGE_SIZE,
+                        direction = direction,
+                        anchor = anchor,
+                        query = query,
+                    )
+                    total to loaded
+                }
+                if (activeDialog?.isShowing != true || selectedSource.id != sourceId) return@launch
+                val filtered = page.channels.asSequence()
+                    .filter { !it.isVodContent() }
+                    .filterNot { it.sourceKey in excludeKeys }
+                    .filterNot(isChannelLocked)
+                    .toList()
+                currentPage = when (direction) {
+                    IptvPageDirection.NEXT -> currentPage + 1
+                    IptvPageDirection.PREVIOUS -> (currentPage - 1).coerceAtLeast(0)
+                    else -> 0
+                }
+                totalMatching = count
+                firstAnchor = page.firstAnchor
+                lastAnchor = page.lastAnchor
+                hasPrevious = currentPage > 0
+                hasNext = (currentPage + 1) * INDEPENDENT_PICKER_PAGE_SIZE < count && page.lastAnchor != null
+                currentItems = filtered
+                adapter.submitList(filtered, if (multiSelect) multiViewDraft else emptyMap())
+                updateHeaderLabels()
+            }
+        }
+
+        fun refreshCategoriesForSelectedSource(onLoaded: () -> Unit) {
+            val sourceId = selectedSource.id
+            if (sourceId == null) {
+                availableCategories = getAllChannels().asSequence()
+                    .filter { !iptvOnly || it.source == LiveChannel.Source.IPTV }
+                    .filter { !forbidTif || it.source != LiveChannel.Source.TIF }
+                    .mapNotNull { it.groupTitle?.takeIf(String::isNotBlank) }
+                    .distinct()
+                    .sorted()
+                    .toList()
+                onLoaded()
+                return
+            }
+            scope.launch {
+                val cats = withContext(Dispatchers.IO) {
+                    iptvRepository.sourceCategories(sourceId)
+                }
+                if (activeDialog?.isShowing != true || selectedSource.id != sourceId) return@launch
+                availableCategories = cats
+                onLoaded()
+            }
+        }
+
+        fun openSourceChoiceDialog() {
+            val labels = sourceOptions.map { it.name }.toTypedArray()
+            AlertDialog.Builder(themedContext, R.style.Theme_TVApp_Dialog)
+                .setTitle(R.string.multiview_source_pick)
+                .setItems(labels) { _, which ->
+                    val chosen = sourceOptions.getOrNull(which) ?: return@setItems
+                    if (chosen.id == selectedSource.id) return@setItems
+                    selectedSource = chosen
+                    selectedCategoryToken = null
+                    currentPage = 0
+                    firstAnchor = null
+                    lastAnchor = null
+                    refreshCategoriesForSelectedSource {
+                        loadChannels(IptvPageDirection.FIRST)
+                    }
+                }
+                .setNegativeButton(R.string.close, null)
+                .show()
+        }
+
+        fun openCategoryChoiceDialog() {
+            val tokens = mutableListOf<String?>(null)
+            val labels = mutableListOf(allCategoriesLabel)
+            if (selectedSource.id == null && !iptvOnly && !forbidTif) {
+                tokens += tifFilterToken
+                labels += activity.getString(R.string.multiview_filter_tif)
+                tokens += iptvFilterToken
+                labels += activity.getString(R.string.multiview_filter_iptv)
+            }
+            availableCategories.forEach { cat ->
+                tokens += cat
+                labels += cat
+            }
+            AlertDialog.Builder(themedContext, R.style.Theme_TVApp_Dialog)
+                .setTitle(R.string.multiview_category_pick)
+                .setItems(labels.toTypedArray()) { _, which ->
+                    val chosen = tokens.getOrNull(which)
+                    selectedCategoryToken = chosen
+                    currentPage = 0
+                    firstAnchor = null
+                    lastAnchor = null
+                    loadChannels(IptvPageDirection.FIRST)
+                }
+                .setNegativeButton(R.string.close, null)
+                .show()
+        }
+
+        fun toggleMultiSelectionInBrowser(channel: LiveChannel, adapterPos: Int) {
+            multiViewDraftInitialized = true
+            scope.launch {
+                val resolved = if (channel.source == LiveChannel.Source.IPTV && channel.uri.isBlank()) {
+                    withContext(Dispatchers.IO) { iptvRepository.channel(channel.sourceKey) } ?: return@launch
+                } else channel
+                if (activeDialog?.isShowing != true) return@launch
+                when {
+                    resolved.sourceKey in multiViewDraft -> multiViewDraft.remove(resolved.sourceKey)
+                    resolved.isVodContent() ->
+                        Toast.makeText(activity, R.string.multiview_live_only, Toast.LENGTH_SHORT).show()
+                    multiViewDraft.size >= deviceResourcePolicy.maximumGridStreams ->
+                        Toast.makeText(
+                            activity,
+                            activity.getString(R.string.iptv_grid_maximum, deviceResourcePolicy.maximumGridStreams),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    resolved.source == LiveChannel.Source.TIF && multiViewDraft.values.any { it.source == LiveChannel.Source.TIF } ->
+                        Toast.makeText(activity, R.string.multiview_requires_single_tuner, Toast.LENGTH_SHORT).show()
+                    else -> {
+                        val violation = withContext(Dispatchers.IO) {
+                            iptvRepository.connectionLimitViolation(multiViewDraft.values.toList() + resolved)
+                        }
+                        if (activeDialog?.isShowing != true) return@launch
+                        if (violation == null) multiViewDraft[resolved.sourceKey] = resolved
+                        else Toast.makeText(
+                            activity,
+                            activity.getString(R.string.iptv_source_connection_limit_reached, violation.first, violation.second),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+                adapter.updateSelectedKeys(multiViewDraft)
+                if (adapterPos in currentItems.indices) {
+                    adapter.notifyItemChanged(adapterPos)
+                } else {
+                    adapter.notifyDataSetChanged()
+                }
+                updateHeaderLabels()
+            }
+        }
+
+        adapter = MultiViewChannelAdapter(showCheckboxes = multiSelect) { selected, pos ->
+            if (multiSelect) {
+                toggleMultiSelectionInBrowser(selected, pos)
+            } else {
+                activeDialog?.dismiss()
+                onSingleSelected?.invoke(selected)
+            }
         }
         recyclerView.layoutManager = LinearLayoutManager(themedContext)
         recyclerView.adapter = adapter
 
-        fun applyFilters() {
-            val query = searchEdit.text?.toString()?.trim()?.lowercase().orEmpty()
-            val filtered = choices.filter { ch ->
-                val matchesSource = selectedSourceFilter == null || ch.source == selectedSourceFilter
-                val matchesQuery = query.isEmpty() ||
-                    ch.displayName.lowercase().contains(query) ||
-                    ch.displayNumber.lowercase().contains(query)
-                matchesSource && matchesQuery
+        sourceButton.setOnClickListener { openSourceChoiceDialog() }
+        categoryButton.setOnClickListener { openCategoryChoiceDialog() }
+        hintYellow.setOnClickListener { openSourceChoiceDialog() }
+        hintBlue.setOnClickListener { openCategoryChoiceDialog() }
+        prevPageButton.setOnClickListener { if (hasPrevious) loadChannels(IptvPageDirection.PREVIOUS) }
+        nextPageButton.setOnClickListener { if (hasNext) loadChannels(IptvPageDirection.NEXT) }
+        hintGreen.setOnClickListener {
+            if (multiSelect) {
+                activeDialog?.dismiss()
+                onMultiDone?.invoke()
             }
-            adapter.submitList(filtered, emptyMap())
-            countView.text = activity.getString(R.string.multiview_replace_count, filtered.size)
-            filterAll.isSelected = selectedSourceFilter == null
-            filterTif.isSelected = selectedSourceFilter == LiveChannel.Source.TIF
-            filterIptv.isSelected = selectedSourceFilter == LiveChannel.Source.IPTV
         }
 
-        filterAll.setOnClickListener { selectedSourceFilter = null; applyFilters() }
-        filterTif.setOnClickListener { selectedSourceFilter = LiveChannel.Source.TIF; applyFilters() }
-        filterIptv.setOnClickListener { selectedSourceFilter = LiveChannel.Source.IPTV; applyFilters() }
-        searchEdit.doAfterTextChanged { applyFilters() }
-        applyFilters()
+        searchEdit.doAfterTextChanged {
+            searchDebounceJob?.cancel()
+            searchDebounceJob = scope.launch {
+                delay(220L)
+                currentPage = 0
+                firstAnchor = null
+                lastAnchor = null
+                loadChannels(IptvPageDirection.FIRST)
+            }
+        }
 
-        dialog = AlertDialog.Builder(themedContext, R.style.Theme_TVApp_Dialog)
+        val builder = AlertDialog.Builder(themedContext, R.style.Theme_TVApp_Dialog)
             .setView(dialogView)
             .setNegativeButton(R.string.close, null)
-            .create()
-        dialog.setOnShowListener {
-            recyclerView.requestFocus()
-        }
-        dialog.setOnKeyListener { _, keyCode, event ->
-            if (hasBothSources &&
-                event.action == KeyEvent.ACTION_DOWN &&
-                event.repeatCount == 0 &&
-                keyCode == KeyEvent.KEYCODE_PROG_YELLOW
-            ) {
-                selectedSourceFilter = when (selectedSourceFilter) {
-                    null -> LiveChannel.Source.TIF
-                    LiveChannel.Source.TIF -> LiveChannel.Source.IPTV
-                    LiveChannel.Source.IPTV -> null
-                }
-                applyFilters()
-                true
-            } else {
-                false
+        if (multiSelect) {
+            builder.setPositiveButton(R.string.multiview_done_action) { _, _ ->
+                onMultiDone?.invoke()
             }
         }
-        dialog.show()
+        val createdDialog = builder.create()
+        activeDialog = createdDialog
+        createdDialog.setOnDismissListener {
+            loadJob?.cancel()
+            searchDebounceJob?.cancel()
+        }
+        createdDialog.setOnShowListener {
+            recyclerView.requestFocus()
+        }
+        createdDialog.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return@setOnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_PROG_YELLOW -> { openSourceChoiceDialog(); true }
+                KeyEvent.KEYCODE_PROG_BLUE -> { openCategoryChoiceDialog(); true }
+                KeyEvent.KEYCODE_PROG_GREEN -> {
+                    if (multiSelect) {
+                        createdDialog.dismiss()
+                        onMultiDone?.invoke()
+                        true
+                    } else false
+                }
+                KeyEvent.KEYCODE_CHANNEL_UP -> {
+                    if (hasNext) { loadChannels(IptvPageDirection.NEXT); true } else false
+                }
+                KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                    if (hasPrevious) { loadChannels(IptvPageDirection.PREVIOUS); true } else false
+                }
+                else -> false
+            }
+        }
+        createdDialog.show()
+
+        scope.launch {
+            val loadedSources = withContext(Dispatchers.IO) {
+                iptvRepository.sources()
+                    .filter { it.channelCount > 0 }
+                    .map { IndependentSourceOption(it.source.id, it.source.name) }
+            }
+            if (activeDialog?.isShowing != true) return@launch
+            sourceOptions = listOf(IndependentSourceOption(null, mainListLabel)) + loadedSources
+            refreshCategoriesForSelectedSource {
+                loadChannels(IptvPageDirection.FIRST)
+            }
+        }
     }
 
     fun handleGridKeyEvent(event: KeyEvent): Boolean {
@@ -1276,5 +1566,9 @@ class MultiViewController(
 
     fun release() {
         gridControllers.forEach(IptvPlaybackController::release)
+    }
+
+    private companion object {
+        const val INDEPENDENT_PICKER_PAGE_SIZE = 150
     }
 }

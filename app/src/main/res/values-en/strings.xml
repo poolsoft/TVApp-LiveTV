@@ -1150,4 +1150,11 @@
     <string name="multiview_filter_tif">Satellite (DVB)</string>
     <string name="multiview_filter_iptv">IPTV</string>
     <string name="multiview_replace_count">%1$d channels</string>
+    <string name="multiview_source_main_list">Main Channel List</string>
+    <string name="multiview_source_label">Source: %1$s</string>
+    <string name="multiview_category_label">Category: %1$s</string>
+    <string name="multiview_source_pick">Select Source</string>
+    <string name="multiview_category_pick">Select Category</string>
+    <string name="multiview_done_action">Done</string>
+    <string name="multiview_replace_page_count">%1$d channels · Page %2$d</string>
 </resources>

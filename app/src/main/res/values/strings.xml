@@ -1150,4 +1150,11 @@
     <string name="multiview_filter_tif">Uydu (DVB)</string>
     <string name="multiview_filter_iptv">IPTV</string>
     <string name="multiview_replace_count">%1$d kanal</string>
+    <string name="multiview_source_main_list">Ana Kanal Listesi</string>
+    <string name="multiview_source_label">Kaynak: %1$s</string>
+    <string name="multiview_category_label">Kategori: %1$s</string>
+    <string name="multiview_source_pick">Kaynak Seç</string>
+    <string name="multiview_category_pick">Kategori Seç</string>
+    <string name="multiview_done_action">Tamamla</string>
+    <string name="multiview_replace_page_count">%1$d kanal · Sayfa %2$d</string>
 </resources>

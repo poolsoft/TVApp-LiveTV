@@ -4921,7 +4921,6 @@ class MainActivity : TvRemoteActivity() {
             }
             if (iptvOverlayActive) {
                 action(getString(R.string.pip_to_multiview)) { multiViewController.switchOverlayToMultiView() }
-                action(getString(R.string.pip_channel_change)) { multiViewController.showPipChannelReplacementPicker() }
             }
             if (!channel.isVodContent()) {
                 action(getString(R.string.iptv_pip)) { startIptvOverlay(channel) }
