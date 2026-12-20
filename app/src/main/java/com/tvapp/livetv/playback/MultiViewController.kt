@@ -15,6 +15,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.view.doOnLayout
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.LifecycleCoroutineScope
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -66,6 +67,7 @@ class MultiViewController(
     private val updateChannelActionLabels: () -> Unit,
     private val cancelFocusedTuneJob: () -> Unit,
     private val cancelChannelPanelJob: () -> Unit,
+    private val isChannelLocked: (LiveChannel) -> Boolean = { false },
 ) {
     val multiViewDraft = linkedMapOf<String, LiveChannel>()
     var multiViewAdding = false
@@ -110,6 +112,7 @@ class MultiViewController(
         }
     }
     private var gridTifSurfaceLayoutListenerAttached = false
+    private var lastAppliedGridLayoutSignature: String? = null
 
     private val Int.dp: Int
         get() = (this * activity.resources.displayMetrics.density).toInt()
@@ -176,6 +179,7 @@ class MultiViewController(
             it.source != LiveChannel.Source.IPTV ||
                 it.iptvContentType != "VOD"
         }
+        .filterNot(isChannelLocked)
         .distinctBy { it.sourceKey }
         .toList()
 
@@ -197,6 +201,25 @@ class MultiViewController(
 
     fun startIptvOverlay(channel: LiveChannel, connectionsChecked: Boolean = false) {
         if (!hasIptvAccess { startIptvOverlay(channel) }) return
+        if (channel.isVodContent()) {
+            Toast.makeText(activity, R.string.multiview_live_only, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (isChannelLocked(channel)) {
+            Toast.makeText(activity, R.string.multiview_channel_locked, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (channel.source == LiveChannel.Source.IPTV && channel.uri.isBlank()) {
+            scope.launch {
+                val resolved = withContext(Dispatchers.IO) {
+                    iptvRepository.channel(channel.sourceKey)
+                } ?: return@launch
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    startIptvOverlay(resolved.copy(displayNumber = channel.displayNumber), connectionsChecked)
+                }
+            }
+            return
+        }
         val background = if (iptvGridActive) {
             gridChannels.firstOrNull { it.sourceKey != channel.sourceKey } ?: gridReturnChannel
         } else getCurrentChannel()
@@ -304,7 +327,23 @@ class MultiViewController(
             if (wasPipAudio) {
                 setOverlayAudioActive(false, showFeedback = false)
             }
+        } else if (mainChannel != null && mainChannel.source != LiveChannel.Source.IPTV) {
+            Toast.makeText(activity, R.string.pip_swap_tif_closed, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    fun zapIptvOverlayChannel(offset: Int) {
+        if (!iptvOverlayActive) return
+        val currentPip = iptvOverlayChannel ?: return
+        val mainKey = getCurrentChannel()?.sourceKey
+        val pool = availableMultiViewChannels().filter {
+            it.source == LiveChannel.Source.IPTV && it.sourceKey != mainKey
+        }
+        if (pool.size < 2) return
+        val currentIndex = pool.indexOfFirst { it.sourceKey == currentPip.sourceKey }
+        val baseIndex = if (currentIndex < 0) 0 else currentIndex
+        val next = pool[Math.floorMod(baseIndex + offset, pool.size)]
+        startIptvOverlay(next)
     }
 
     private fun updatePipAudioBadge() {
@@ -409,8 +448,8 @@ class MultiViewController(
         val initial = initialSelection ?: when {
             iptvOverlayActive && (!multiViewDraftInitialized || multiViewDraft.size <= 2) ->
                 listOfNotNull(getCurrentChannel(), iptvOverlayChannel)
-            multiViewDraftInitialized -> multiViewDraft.values.toList()
             iptvGridActive -> gridChannels
+            multiViewDraftInitialized -> multiViewDraft.values.toList()
             else -> multiViewDraft.values.toList()
         }
         multiViewDraftInitialized = true
@@ -423,18 +462,38 @@ class MultiViewController(
         val selectionLabel: TextView = dialogView.findViewById(R.id.picker_selection_label)
         val recyclerView: RecyclerView = dialogView.findViewById(R.id.picker_recycler)
         recyclerView.layoutManager = LinearLayoutManager(themedContext)
-        recyclerView.layoutParams.height = (multiViewDraft.size.coerceIn(1, 4) * 52).dp
-        recyclerView.visibility = if (multiViewDraft.isEmpty()) View.GONE else View.VISIBLE
-        lateinit var dialog: AlertDialog
-        val adapter = MultiViewChannelAdapter { channel, _ ->
+        var dialog: AlertDialog? = null
+        lateinit var adapter: MultiViewChannelAdapter
+
+        fun refreshPickerUi() {
+            adapter.submitList(multiViewDraft.values.toList(), multiViewDraft)
+            recyclerView.layoutParams = recyclerView.layoutParams.apply {
+                height = (multiViewDraft.size.coerceIn(1, 4) * 52).dp
+            }
+            recyclerView.visibility = if (multiViewDraft.isEmpty()) View.GONE else View.VISIBLE
+            selectionLabel.text = if (multiViewDraft.isEmpty()) {
+                activity.getString(R.string.multiview_picker_none_selected)
+            } else {
+                activity.getString(
+                    R.string.multiview_picker_filter,
+                    activity.getString(R.string.multiview_selected_filter),
+                    multiViewDraft.size,
+                )
+            }
+            dialog?.let { activeDialog ->
+                activeDialog.getButton(DialogInterface.BUTTON_POSITIVE)?.isEnabled = multiViewDraft.isNotEmpty()
+                if (multiViewDraft.isEmpty()) {
+                    activeDialog.getButton(DialogInterface.BUTTON_NEUTRAL)?.requestFocus()
+                }
+            }
+        }
+
+        adapter = MultiViewChannelAdapter(showCheckboxes = true) { channel, _ ->
             multiViewDraft.remove(channel.sourceKey)
-            dialog.dismiss()
-            showIptvGridPicker(multiViewDraft.values.toList())
+            refreshPickerUi()
         }
         recyclerView.adapter = adapter
-        adapter.submitList(multiViewDraft.values.toList(), multiViewDraft)
-        selectionLabel.text = if (multiViewDraft.isEmpty()) activity.getString(R.string.multiview_picker_none_selected)
-        else activity.getString(R.string.multiview_picker_filter, activity.getString(R.string.multiview_selected_filter), multiViewDraft.size)
+        refreshPickerUi()
 
         fun startSelected() {
             val selected = multiViewDraft.values.toList()
@@ -445,58 +504,58 @@ class MultiViewController(
                 AlertDialog.Builder(themedContext, R.style.Theme_TVApp_Dialog)
                     .setTitle(R.string.multiview_single_mode)
                     .setItems(arrayOf(activity.getString(R.string.pip_start_action), activity.getString(R.string.iptv_grid_start))) { _, mode ->
-                        dialog.dismiss()
+                        dialog?.dismiss()
                         if (mode == 0) startIptvOverlay(selected.single()) else startIptvGrid(selected)
                     }.setNegativeButton(R.string.cancel, null).show()
             } else {
-                dialog.dismiss()
+                dialog?.dismiss()
                 startIptvGrid(selected)
             }
         }
 
         fun addChannels() {
-            dialog.dismiss()
+            dialog?.dismiss()
             beginMultiViewChannelSelection()
         }
 
         fun clearSelection() {
             multiViewDraft.clear()
-            dialog.dismiss()
-            showIptvGridPicker(emptyList())
+            refreshPickerUi()
         }
 
         dialogView.findViewById<View>(R.id.picker_action_red)?.setOnClickListener { clearSelection() }
         dialogView.findViewById<View>(R.id.picker_action_green)?.setOnClickListener { startSelected() }
         dialogView.findViewById<View>(R.id.picker_action_yellow)?.setOnClickListener { addChannels() }
         dialogView.findViewById<View>(R.id.picker_action_blue)?.setOnClickListener {
-            showPresetsDialog(multiViewDraft.values.toList()) { dialog.dismiss() }
+            showPresetsDialog(multiViewDraft.values.toList()) { dialog?.dismiss() }
         }
 
-        dialog = AlertDialog.Builder(themedContext, R.style.Theme_TVApp_Dialog)
+        val createdDialog = AlertDialog.Builder(themedContext, R.style.Theme_TVApp_Dialog)
             .setView(dialogView)
             .setPositiveButton(R.string.iptv_grid_start, null)
             .setNeutralButton(R.string.multiview_add_channels, null)
             .setNegativeButton(R.string.close, null)
             .create()
-        dialog.setOnShowListener {
-            dialog.getButton(DialogInterface.BUTTON_POSITIVE).apply {
+        dialog = createdDialog
+        createdDialog.setOnShowListener {
+            createdDialog.getButton(DialogInterface.BUTTON_POSITIVE).apply {
                 isEnabled = multiViewDraft.isNotEmpty()
                 setOnClickListener { startSelected() }
             }
-            dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener { addChannels() }
+            createdDialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener { addChannels() }
             when {
-                multiViewDraft.isEmpty() -> dialog.getButton(DialogInterface.BUTTON_NEUTRAL).requestFocus()
-                iptvOverlayActive -> dialog.getButton(DialogInterface.BUTTON_POSITIVE).requestFocus()
+                multiViewDraft.isEmpty() -> createdDialog.getButton(DialogInterface.BUTTON_NEUTRAL).requestFocus()
+                iptvOverlayActive -> createdDialog.getButton(DialogInterface.BUTTON_POSITIVE).requestFocus()
                 else -> recyclerView.requestFocus()
             }
         }
-        dialog.setOnKeyListener { _, code, event ->
+        createdDialog.setOnKeyListener { _, code, event ->
             if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return@setOnKeyListener false
             when (code) {
                 KeyEvent.KEYCODE_PROG_GREEN -> { startSelected(); true }
                 KeyEvent.KEYCODE_PROG_YELLOW -> { addChannels(); true }
                 KeyEvent.KEYCODE_PROG_BLUE -> {
-                    showPresetsDialog(multiViewDraft.values.toList()) { dialog.dismiss() }
+                    showPresetsDialog(multiViewDraft.values.toList()) { createdDialog.dismiss() }
                     true
                 }
                 KeyEvent.KEYCODE_PROG_RED -> {
@@ -506,7 +565,7 @@ class MultiViewController(
                 else -> false
             }
         }
-        dialog.show()
+        createdDialog.show()
     }
 
     /** MultiView hazir sablonlarini listeler, acar, kaydeder veya siler. */
@@ -633,6 +692,10 @@ class MultiViewController(
             Toast.makeText(activity, R.string.multiview_requires_single_tuner, Toast.LENGTH_LONG).show()
             return
         }
+        if (distinct.any(isChannelLocked)) {
+            Toast.makeText(activity, R.string.multiview_channel_locked, Toast.LENGTH_SHORT).show()
+            return
+        }
         if (distinct.any { it.source == LiveChannel.Source.IPTV } &&
             !hasIptvAccess { startIptvGrid(distinct) }
         ) return
@@ -665,7 +728,7 @@ class MultiViewController(
         debugLog.recordDebug("MULTIVIEW_START | channels=${gridChannels.joinToString { it.sourceKey }}")
     }
 
-    fun renderIptvGrid() {
+    fun renderIptvGrid(forceTifRetune: Boolean = false) {
         multiViewDraftInitialized = true
         multiViewDraft.clear()
         gridChannels.forEach { multiViewDraft[it.sourceKey] = it }
@@ -700,14 +763,22 @@ class MultiViewController(
                 renderedGridTifKey = tifChannel.sourceKey
             }
         }
-        applyIptvGridLayout()
+        applyIptvGridLayout(forceTifRetune)
         updateIptvGridFocus()
-        binding.iptvGrid.post(::positionGridTifSurface)
+        binding.iptvGrid.post { positionGridTifSurface(forceRetune = forceTifRetune) }
     }
 
-    private fun applyIptvGridLayout() {
+    private fun applyIptvGridLayout(forceTifRetune: Boolean = false) {
         val count = gridChannels.size
         val fullscreen = gridFullscreenIndex
+        val layoutSignature = "$count|$fullscreen"
+        if (layoutSignature == lastAppliedGridLayoutSignature) {
+            if (forceTifRetune) {
+                binding.iptvGrid.post { positionGridTifSurface(forceRetune = true) }
+            }
+            return
+        }
+        lastAppliedGridLayoutSignature = layoutSignature
         gridCells.forEachIndexed { index, cell ->
             if (index !in gridChannels.indices) {
                 cell.visibility = View.GONE
@@ -779,7 +850,7 @@ class MultiViewController(
         }
     }
 
-    private fun positionGridTifSurface() {
+    private fun positionGridTifSurface(forceRetune: Boolean = false) {
         val tifIndex = gridChannels.indexOfFirst { it.source == LiveChannel.Source.TIF }
         if (!iptvGridActive || tifIndex !in gridCells.indices) return
         if (gridFullscreenIndex != null && gridFullscreenIndex != tifIndex) {
@@ -793,28 +864,29 @@ class MultiViewController(
         val targetLeft = (binding.iptvGrid.x + cell.x).toInt()
         val targetTop = (binding.iptvGrid.y + cell.y).toInt()
         val params = binding.tvView.layoutParams as FrameLayout.LayoutParams
-        if (
-            binding.tvView.visibility == View.VISIBLE &&
+        val boundsUnchanged = binding.tvView.visibility == View.VISIBLE &&
             params.width == cell.width &&
             params.height == cell.height &&
             params.leftMargin == targetLeft &&
             params.topMargin == targetTop
-        ) {
+        if (boundsUnchanged && !forceRetune) {
             return
         }
-        binding.tvView.layoutParams = params.apply {
-            width = cell.width
-            height = cell.height
-            leftMargin = targetLeft
-            topMargin = targetTop
-            rightMargin = 0
-            bottomMargin = 0
-            gravity = Gravity.TOP or Gravity.START
+        if (!boundsUnchanged) {
+            binding.tvView.layoutParams = params.apply {
+                width = cell.width
+                height = cell.height
+                leftMargin = targetLeft
+                topMargin = targetTop
+                rightMargin = 0
+                bottomMargin = 0
+                gravity = Gravity.TOP or Gravity.START
+            }
+            binding.tvView.visibility = View.VISIBLE
         }
-        binding.tvView.visibility = View.VISIBLE
         val generation = ++gridTifViewportGeneration
         val channel = gridChannels[tifIndex]
-        binding.tvView.doOnLayout {
+        val retuneBlock = {
             binding.tvView.post {
                 if (!iptvGridActive || generation != gridTifViewportGeneration ||
                     gridChannels.getOrNull(tifIndex)?.sourceKey != channel.sourceKey ||
@@ -825,6 +897,11 @@ class MultiViewController(
                 playback.play(channel)
                 debugLog.recordDebug("MULTIVIEW_TIF_VIEWPORT | width=${binding.tvView.width}, height=${binding.tvView.height}")
             }
+        }
+        if (boundsUnchanged && binding.tvView.width > 0 && binding.tvView.height > 0) {
+            retuneBlock()
+        } else {
+            binding.tvView.doOnLayout { retuneBlock() }
         }
     }
 
@@ -890,20 +967,41 @@ class MultiViewController(
 
     fun replaceIptvGridChannel(index: Int, replacement: LiveChannel, connectionsChecked: Boolean = false) {
         if (index !in gridChannels.indices) return
+        if (isChannelLocked(replacement)) {
+            Toast.makeText(activity, R.string.multiview_channel_locked, Toast.LENGTH_SHORT).show()
+            return
+        }
         if (replacement.source == LiveChannel.Source.TIF &&
             gridChannels.withIndex().any { it.index != index && it.value.source == LiveChannel.Source.TIF }
         ) return
+        if (replacement.source == LiveChannel.Source.IPTV && replacement.uri.isBlank()) {
+            scope.launch {
+                val resolved = withContext(Dispatchers.IO) {
+                    iptvRepository.channel(replacement.sourceKey)
+                } ?: return@launch
+                if (iptvGridActive) {
+                    replaceIptvGridChannel(
+                        index,
+                        resolved.copy(displayNumber = replacement.displayNumber),
+                        connectionsChecked,
+                    )
+                }
+            }
+            return
+        }
         if (!connectionsChecked) {
             checkSourceConnections(gridChannels.toMutableList().apply { this[index] = replacement }) {
                 if (iptvGridActive) replaceIptvGridChannel(index, replacement, connectionsChecked = true)
             }
             return
         }
+        val wasTif = gridChannels[index].source == LiveChannel.Source.TIF
+        val isTif = replacement.source == LiveChannel.Source.TIF
         gridChannels = gridChannels.toMutableList().apply { this[index] = replacement }
         gridSelectedKeys.clear()
         gridSelectedKeys += gridChannels.map { it.sourceKey }
         if (gridFullscreenIndex != null) gridFullscreenIndex = index
-        renderIptvGrid()
+        renderIptvGrid(forceTifRetune = wasTif && isTif)
     }
 
     fun stopIptvGrid(resumePrevious: Boolean) {
@@ -911,6 +1009,7 @@ class MultiViewController(
         val focused = gridChannels.getOrNull(gridActiveIndex)
         val fallback = gridReturnChannel
         iptvGridActive = false
+        lastAppliedGridLayoutSignature = null
         gridTifViewportGeneration++
         gridLongPressJob?.cancel()
         gridFullscreenIndex = null
@@ -1003,14 +1102,117 @@ class MultiViewController(
             gridChannels.none { it.sourceKey == candidate.sourceKey } &&
                 (!hasOtherTif || candidate.source != LiveChannel.Source.TIF)
         }
-        if (choices.isEmpty()) return
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.grid_channel_change)
-            .setItems(choices.map { it.displayName }.toTypedArray()) { _, which ->
-                replaceIptvGridChannel(targetIndex, choices[which])
+        showChannelReplacementDialog(
+            titleRes = R.string.grid_channel_change,
+            choices = choices,
+            allowSourceFilter = true,
+        ) { selected ->
+            replaceIptvGridChannel(targetIndex, selected)
+        }
+    }
+
+    fun showPipChannelReplacementPicker() {
+        if (!iptvOverlayActive) return
+        val mainKey = getCurrentChannel()?.sourceKey
+        val pipKey = iptvOverlayChannel?.sourceKey
+        val choices = availableMultiViewChannels().filter { candidate ->
+            candidate.source == LiveChannel.Source.IPTV &&
+                candidate.sourceKey != mainKey &&
+                candidate.sourceKey != pipKey
+        }
+        showChannelReplacementDialog(
+            titleRes = R.string.pip_channel_change,
+            choices = choices,
+            allowSourceFilter = false,
+        ) { selected ->
+            startIptvOverlay(selected)
+        }
+    }
+
+    private fun showChannelReplacementDialog(
+        titleRes: Int,
+        choices: List<LiveChannel>,
+        allowSourceFilter: Boolean,
+        onSelected: (LiveChannel) -> Unit,
+    ) {
+        if (choices.isEmpty()) {
+            Toast.makeText(activity, R.string.multiview_replace_no_channels, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val themedContext = ContextThemeWrapper(activity, R.style.Theme_TVApp_Dialog)
+        val dialogView = LayoutInflater.from(themedContext)
+            .inflate(R.layout.dialog_multiview_channel_replace, null)
+        val titleView = dialogView.findViewById<TextView>(R.id.replace_title)
+        val searchEdit = dialogView.findViewById<EditText>(R.id.replace_search)
+        val filterRow = dialogView.findViewById<View>(R.id.replace_filter_row)
+        val filterAll = dialogView.findViewById<TextView>(R.id.replace_filter_all)
+        val filterTif = dialogView.findViewById<TextView>(R.id.replace_filter_tif)
+        val filterIptv = dialogView.findViewById<TextView>(R.id.replace_filter_iptv)
+        val countView = dialogView.findViewById<TextView>(R.id.replace_count)
+        val recyclerView = dialogView.findViewById<RecyclerView>(R.id.replace_recycler)
+
+        titleView.setText(titleRes)
+        val hasBothSources = allowSourceFilter &&
+            choices.any { it.source == LiveChannel.Source.TIF } &&
+            choices.any { it.source == LiveChannel.Source.IPTV }
+        filterRow.visibility = if (hasBothSources) View.VISIBLE else View.GONE
+
+        var selectedSourceFilter: LiveChannel.Source? = null
+        lateinit var dialog: AlertDialog
+        val adapter = MultiViewChannelAdapter(showCheckboxes = false) { selected, _ ->
+            dialog.dismiss()
+            onSelected(selected)
+        }
+        recyclerView.layoutManager = LinearLayoutManager(themedContext)
+        recyclerView.adapter = adapter
+
+        fun applyFilters() {
+            val query = searchEdit.text?.toString()?.trim()?.lowercase().orEmpty()
+            val filtered = choices.filter { ch ->
+                val matchesSource = selectedSourceFilter == null || ch.source == selectedSourceFilter
+                val matchesQuery = query.isEmpty() ||
+                    ch.displayName.lowercase().contains(query) ||
+                    ch.displayNumber.lowercase().contains(query)
+                matchesSource && matchesQuery
             }
+            adapter.submitList(filtered, emptyMap())
+            countView.text = activity.getString(R.string.multiview_replace_count, filtered.size)
+            filterAll.isSelected = selectedSourceFilter == null
+            filterTif.isSelected = selectedSourceFilter == LiveChannel.Source.TIF
+            filterIptv.isSelected = selectedSourceFilter == LiveChannel.Source.IPTV
+        }
+
+        filterAll.setOnClickListener { selectedSourceFilter = null; applyFilters() }
+        filterTif.setOnClickListener { selectedSourceFilter = LiveChannel.Source.TIF; applyFilters() }
+        filterIptv.setOnClickListener { selectedSourceFilter = LiveChannel.Source.IPTV; applyFilters() }
+        searchEdit.doAfterTextChanged { applyFilters() }
+        applyFilters()
+
+        dialog = AlertDialog.Builder(themedContext, R.style.Theme_TVApp_Dialog)
+            .setView(dialogView)
             .setNegativeButton(R.string.close, null)
-            .show()
+            .create()
+        dialog.setOnShowListener {
+            recyclerView.requestFocus()
+        }
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (hasBothSources &&
+                event.action == KeyEvent.ACTION_DOWN &&
+                event.repeatCount == 0 &&
+                keyCode == KeyEvent.KEYCODE_PROG_YELLOW
+            ) {
+                selectedSourceFilter = when (selectedSourceFilter) {
+                    null -> LiveChannel.Source.TIF
+                    LiveChannel.Source.TIF -> LiveChannel.Source.IPTV
+                    LiveChannel.Source.IPTV -> null
+                }
+                applyFilters()
+                true
+            } else {
+                false
+            }
+        }
+        dialog.show()
     }
 
     fun handleGridKeyEvent(event: KeyEvent): Boolean {
@@ -1051,9 +1253,21 @@ class MultiViewController(
             else -> if (event.action == KeyEvent.ACTION_DOWN) {
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT,
-                    KeyEvent.KEYCODE_DPAD_RIGHT,
-                    KeyEvent.KEYCODE_DPAD_UP,
-                    KeyEvent.KEYCODE_DPAD_DOWN -> moveIptvGridFocus(event.keyCode)
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> moveIptvGridFocus(event.keyCode)
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        if (gridChannels.size <= 2 && gridFullscreenIndex == null) {
+                            zapIptvGridChannel(1)
+                        } else {
+                            moveIptvGridFocus(event.keyCode)
+                        }
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        if (gridChannels.size <= 2 && gridFullscreenIndex == null) {
+                            zapIptvGridChannel(-1)
+                        } else {
+                            moveIptvGridFocus(event.keyCode)
+                        }
+                    }
                 }
             }
         }

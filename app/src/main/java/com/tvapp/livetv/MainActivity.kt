@@ -2121,6 +2121,10 @@ class MainActivity : TvRemoteActivity() {
     }
 
     private fun zap(offset: Int) {
+        if (iptvOverlayActive && multiViewController.iptvOverlayAudioActive) {
+            multiViewController.zapIptvOverlayChannel(offset)
+            return
+        }
         channelZapper.zap(offset)
     }
 
@@ -4805,6 +4809,9 @@ class MainActivity : TvRemoteActivity() {
             updateChannelActionLabels = { updateChannelActionLabels() },
             cancelFocusedTuneJob = { focusedTuneJob?.cancel() },
             cancelChannelPanelJob = { channelPanelJob?.cancel() },
+            isChannelLocked = { ch ->
+                parentalControlStore.isLocked(ch.sourceKey) && ch.sourceKey !in unlockedChannels
+            },
         )
         multiViewController.restoredMultiViewKeys = restoredMultiViewKeys
     }
@@ -4914,8 +4921,11 @@ class MainActivity : TvRemoteActivity() {
             }
             if (iptvOverlayActive) {
                 action(getString(R.string.pip_to_multiview)) { multiViewController.switchOverlayToMultiView() }
+                action(getString(R.string.pip_channel_change)) { multiViewController.showPipChannelReplacementPicker() }
             }
-            action(getString(R.string.iptv_pip)) { startIptvOverlay(channel) }
+            if (!channel.isVodContent()) {
+                action(getString(R.string.iptv_pip)) { startIptvOverlay(channel) }
+            }
             action(getString(R.string.open_external_player)) { openExternalPlayer(channel) }
             action(getString(R.string.add_external_subtitle)) {
                 openExternalSubtitle.launch(

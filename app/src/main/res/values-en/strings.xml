@@ -1141,4 +1141,13 @@
     <string name="web_sort_no_changes">No order changes produced.</string>
     <string name="web_sort_applied">Saved new order for %1$d channels.</string>
     <string name="web_sort_need_selection">Select at least 2 channels to sort selected channels.</string>
+    <string name="pip_channel_change">Change PiP Channel</string>
+    <string name="pip_swap_tif_closed">PiP was closed because satellite channels cannot play inside the PiP window.</string>
+    <string name="multiview_replace_search_hint">Search channel name or number…</string>
+    <string name="multiview_replace_no_channels">No eligible channels found to switch.</string>
+    <string name="multiview_channel_locked">Locked channels cannot be opened in Multi-View / PiP.</string>
+    <string name="multiview_filter_all">All</string>
+    <string name="multiview_filter_tif">Satellite (DVB)</string>
+    <string name="multiview_filter_iptv">IPTV</string>
+    <string name="multiview_replace_count">%1$d channels</string>
 </resources>

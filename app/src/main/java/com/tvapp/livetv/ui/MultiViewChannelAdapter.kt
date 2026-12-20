@@ -10,6 +10,7 @@ import com.tvapp.livetv.R
 import com.tvapp.livetv.model.LiveChannel
 
 class MultiViewChannelAdapter(
+    private val showCheckboxes: Boolean = true,
     private val onChannelToggled: (LiveChannel, Int) -> Unit,
 ) : RecyclerView.Adapter<MultiViewChannelAdapter.ViewHolder>() {
 
@@ -20,7 +21,10 @@ class MultiViewChannelAdapter(
         setHasStableIds(true)
     }
 
-    override fun getItemId(position: Int): Long = channels[position].id
+    override fun getItemId(position: Int): Long {
+        val anahtar = channels.getOrNull(position)?.sourceKey ?: return RecyclerView.NO_ID
+        return stabilKimlikUret(anahtar)
+    }
 
     fun submitList(items: List<LiveChannel>, selected: Map<String, LiveChannel>) {
         channels.clear()
@@ -51,12 +55,17 @@ class MultiViewChannelAdapter(
         holder.channelNumber.text = channel.displayNumber
         holder.channelName.text = channel.displayName
 
-        if (slot != null) {
+        if (!showCheckboxes) {
+            holder.slotBadge.visibility = View.GONE
+            holder.checkbox.visibility = View.GONE
+        } else if (slot != null) {
             holder.slotBadge.text = slot.toString()
             holder.slotBadge.visibility = View.VISIBLE
+            holder.checkbox.visibility = View.VISIBLE
             holder.checkbox.isChecked = true
         } else {
             holder.slotBadge.visibility = View.INVISIBLE
+            holder.checkbox.visibility = View.VISIBLE
             holder.checkbox.isChecked = false
         }
         holder.itemView.isSelected = slot != null
@@ -93,5 +102,15 @@ class MultiViewChannelAdapter(
         val channelName: TextView = view.findViewById(R.id.choice_channel_name)
         val sourceBadge: TextView = view.findViewById(R.id.choice_source_badge)
         val checkbox: CheckBox = view.findViewById(R.id.choice_checkbox)
+    }
+
+    companion object {
+        internal fun stabilKimlikUret(anahtar: String): Long {
+            var ozet = -3750763034362895579L // FNV-1a 64-bit offset basis
+            for (i in anahtar.indices) {
+                ozet = (ozet xor anahtar[i].code.toLong()) * 1099511628211L
+            }
+            return ozet
+        }
     }
 }

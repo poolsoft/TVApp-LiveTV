@@ -1141,4 +1141,13 @@
     <string name="web_sort_no_changes">Mevcut sıralamada değişiklik oluşmadı.</string>
     <string name="web_sort_applied">%1$d kanalın yeni sırası kaydedildi.</string>
     <string name="web_sort_need_selection">Seçili kanalları sıralamak için en az 2 kanal seçin.</string>
+    <string name="pip_channel_change">PiP Kanalını Değiştir</string>
+    <string name="pip_swap_tif_closed">Uydu kanalı PiP penceresinde açılamadığı için PiP kapatıldı.</string>
+    <string name="multiview_replace_search_hint">Kanal adı veya numarası ara…</string>
+    <string name="multiview_replace_no_channels">Değiştirilebilecek uygun kanal bulunamadı.</string>
+    <string name="multiview_channel_locked">Kilitli kanal Multi-View / PiP içinde açılamaz.</string>
+    <string name="multiview_filter_all">Tümü</string>
+    <string name="multiview_filter_tif">Uydu (DVB)</string>
+    <string name="multiview_filter_iptv">IPTV</string>
+    <string name="multiview_replace_count">%1$d kanal</string>
 </resources>
