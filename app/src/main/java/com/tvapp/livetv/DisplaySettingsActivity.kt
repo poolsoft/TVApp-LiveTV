@@ -660,7 +660,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                     }
                 }
             } else {
-                WebAdminHost.stopPersistent()
+                WebAdminHost.stopPersistent(this)
             }
             showPage(SettingsPage.IPTV_EPG, moveFocusToTab = false)
         }
@@ -684,7 +684,7 @@ class DisplaySettingsActivity : TvRemoteActivity() {
                     .setMessage(message)
                     .setPositiveButton(R.string.web_stop) { _, _ ->
                         webAdminStore.alwaysOnEnabled = false
-                        WebAdminHost.stopPersistent()
+                        WebAdminHost.stopPersistent(this)
                         markChanged()
                         showPage(SettingsPage.IPTV_EPG, moveFocusToTab = false)
                     }
@@ -901,6 +901,9 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         }
 
         section(R.string.application_settings)
+        action(R.string.watch_stats_title, getString(R.string.open_page)) {
+            startActivity(Intent(this, IzlemeIstatistikActivity::class.java))
+        }
         action(R.string.user_guide, getString(R.string.open_page)) {
             startActivity(
                 Intent(this, InformationActivity::class.java)

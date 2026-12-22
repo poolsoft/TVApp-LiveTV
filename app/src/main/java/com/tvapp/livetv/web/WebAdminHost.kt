@@ -1,6 +1,8 @@
 package com.tvapp.livetv.web
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import com.tvapp.livetv.R
 import com.tvapp.livetv.diagnostics.CrashReportStore
 import com.tvapp.livetv.settings.WebAdminPreferencesStore
@@ -9,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -26,14 +29,43 @@ object WebAdminHost {
     private var pendingStartedCallbacks = CopyOnWriteArrayList<(Pair<String, String>?) -> Unit>()
     private var webManager: IptvWebManager? = null
     private var startJob: Job? = null
+    private var yenidenDenemeJob: Job? = null
+    private var agIzleyiciKayitli = false
+    private var ardisikHataSayisi = 0
     private var activeUrl: String? = null
     private var activeCode: String? = null
     private var lastMessage: String = ""
     private var uiListener: ((busy: Boolean, message: String, changed: Boolean) -> Unit)? = null
 
     fun startIfEnabled(context: Context) {
-        if (WebAdminPreferencesStore(context).alwaysOnEnabled) {
-            startPersistent(context)
+        val appContext = context.applicationContext
+        agIzleyiciyiKaydet(appContext)
+        ensureRunningIfEnabled(appContext)
+    }
+
+    fun ensureRunningIfEnabled(context: Context) {
+        val appContext = context.applicationContext
+        if (!WebAdminPreferencesStore(appContext).alwaysOnEnabled) return
+        if (webManager?.isAlive() == true || startJob?.isActive == true) return
+        if (webManager != null) {
+            stopPersistentInternal()
+        }
+        startPersistent(appContext)
+    }
+
+    private fun agIzleyiciyiKaydet(appContext: Context) {
+        if (agIzleyiciKayitli) return
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        runCatching {
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    appScope.launch {
+                        delay(800L)
+                        ensureRunningIfEnabled(appContext)
+                    }
+                }
+            })
+            agIzleyiciKayitli = true
         }
     }
 
@@ -83,6 +115,8 @@ object WebAdminHost {
         startJob = appScope.launch {
             try {
                 val session = manager.start()
+                ardisikHataSayisi = 0
+                yenidenDenemeJob?.cancel()
                 activeUrl = session.first
                 activeCode = session.second
                 notifyStartedCallbacks(session)
@@ -94,7 +128,22 @@ object WebAdminHost {
                 )
                 stopPersistentInternal()
                 notifyStartedCallbacks(null)
+                yenidenBaslatmaPlanla(appContext)
             }
+        }
+    }
+
+    private fun yenidenBaslatmaPlanla(appContext: Context) {
+        if (!WebAdminPreferencesStore(appContext).alwaysOnEnabled) return
+        yenidenDenemeJob?.cancel()
+        val beklemeMs = when (++ardisikHataSayisi) {
+            1 -> 5_000L
+            2 -> 15_000L
+            else -> 30_000L
+        }
+        yenidenDenemeJob = appScope.launch {
+            delay(beklemeMs)
+            ensureRunningIfEnabled(appContext)
         }
     }
 
@@ -114,6 +163,8 @@ object WebAdminHost {
     internal fun stopPersistentInternal() {
         startJob?.cancel()
         startJob = null
+        yenidenDenemeJob?.cancel()
+        yenidenDenemeJob = null
         webManager?.stop()
         webManager = null
         activeUrl = null

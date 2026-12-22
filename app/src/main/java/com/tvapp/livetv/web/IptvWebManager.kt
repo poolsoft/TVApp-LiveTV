@@ -102,6 +102,8 @@ internal class IptvWebManager(
 
     fun currentSession(): Pair<String, String>? = server?.let { it.url to it.pairingCode }
 
+    fun isAlive(): Boolean = !stopped && server?.isAlive() == true
+
     fun stop() {
         healthChecker.stopCheck()
         synchronized(this) { stopped = true; server?.close(); server = null }
@@ -383,6 +385,51 @@ internal class IptvWebManager(
                     .put("multiViewActive", durum.multiViewAktif)
                     .toString(),
             )
+        }
+        if (action == "watch_stats") {
+            sessionTimeout.touch()
+            val ozet = withContext(Dispatchers.IO) {
+                com.tvapp.livetv.data.IzlemeIstatistikStore(context).ozetOlustur()
+            }
+            val kanallarArr = JSONArray()
+            ozet.enCokIzlenenKanallar.forEach { k ->
+                kanallarArr.put(
+                    JSONObject()
+                        .put("name", k.kanalAdi)
+                        .put("source", k.kaynakTuru)
+                        .put("category", k.kategori)
+                        .put("seconds", k.toplamSaniye)
+                        .put("count", k.izlenmeSayisi),
+                )
+            }
+            val katArr = JSONArray()
+            ozet.enCokIzlenenKategoriler.forEach { c ->
+                katArr.put(
+                    JSONObject()
+                        .put("category", c.kategori)
+                        .put("seconds", c.toplamSaniye),
+                )
+            }
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("totalSeconds", ozet.toplamSaniye)
+                    .put("todaySeconds", ozet.bugunSaniye)
+                    .put("last7DaysSeconds", ozet.son7GunSaniye)
+                    .put("totalTunes", ozet.toplamGecis)
+                    .put("tifSeconds", ozet.uyduSaniye)
+                    .put("iptvSeconds", ozet.iptvSaniye)
+                    .put("topChannels", kanallarArr)
+                    .put("topCategories", katArr)
+                    .toString(),
+            )
+        }
+        if (action == "watch_stats_clear") {
+            sessionTimeout.touch()
+            withContext(Dispatchers.IO) {
+                com.tvapp.livetv.data.IzlemeIstatistikStore(context).temizle()
+            }
+            return WebReply(200, JSONObject().put("success", true).toString())
         }
         if (action == "delete_catalog_channels") {
             sessionTimeout.touch()
@@ -1320,6 +1367,16 @@ internal class IptvWebManager(
             "remotePipAudio" to R.string.web_remote_pip_audio,
             "remotePipSwap" to R.string.web_remote_pip_swap,
             "remotePipClose" to R.string.web_remote_pip_close,
+            "tabStats" to R.string.web_tab_stats,
+            "statsTitle" to R.string.watch_stats_title,
+            "statsTotal" to R.string.watch_stats_total,
+            "statsToday" to R.string.watch_stats_today,
+            "statsWeek" to R.string.watch_stats_week,
+            "statsSources" to R.string.watch_stats_sources,
+            "statsTopChannels" to R.string.watch_stats_top_channels,
+            "statsTopCategories" to R.string.watch_stats_top_categories,
+            "statsClear" to R.string.watch_stats_clear,
+            "statsEmpty" to R.string.watch_stats_empty,
         )
         private const val MAX_HEALTH_CHECK_KEYS = 1000
         private const val KATALOG_TARAMA_SAYFA_BOYUTU = 2000

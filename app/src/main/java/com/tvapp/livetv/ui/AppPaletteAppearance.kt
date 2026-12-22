@@ -164,6 +164,9 @@ object AppPaletteAppearance {
         )
     }
 
+    fun pipArkaPlan(context: Context): GradientDrawable =
+        sekil(Color.BLACK, 8f, context)
+
     fun pipAktifCerceveArkaPlani(context: Context, palet: AppColorPalette): GradientDrawable =
         sekil(Color.TRANSPARENT, 8f, context, palet.anaVurgu, 2.5f)
 

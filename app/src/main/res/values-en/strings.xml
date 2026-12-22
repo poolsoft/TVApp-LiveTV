@@ -1176,4 +1176,17 @@
     <string name="web_remote_pip_audio">PiP Audio</string>
     <string name="web_remote_pip_swap">Swap PiP</string>
     <string name="web_remote_pip_close">Close PiP</string>
+    <string name="pip_fullscreen_toggle">Fullscreen / Minimize</string>
+    <string name="web_tab_stats">Statistics</string>
+    <string name="watch_stats_title">Watch Statistics</string>
+    <string name="watch_stats_total">Total Watch Time</string>
+    <string name="watch_stats_today">Today</string>
+    <string name="watch_stats_week">Last 7 Days</string>
+    <string name="watch_stats_sources">Source Breakdown</string>
+    <string name="watch_stats_sources_format">DVB %1$s · IPTV %2$s</string>
+    <string name="watch_stats_top_channels">Most Watched Channels</string>
+    <string name="watch_stats_top_categories">Most Watched Categories</string>
+    <string name="watch_stats_clear">Reset Statistics</string>
+    <string name="watch_stats_clear_confirm">Reset all channel watch statistics?</string>
+    <string name="watch_stats_empty">Not enough watch data yet (sessions of 10s+ are recorded).</string>
 </resources>

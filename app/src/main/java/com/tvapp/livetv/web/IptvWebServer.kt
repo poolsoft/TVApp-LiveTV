@@ -28,16 +28,19 @@ class IptvWebServer(
     private val random = SecureRandom()
     val pairingCode = String.format(java.util.Locale.ROOT, "%04d", random.nextInt(10_000))
     private val token = ByteArray(32).also(random::nextBytes).joinToString("") { "%02x".format(it) }
-    private val server = bindServerSocket(address)
+    private val server = bindServerSocket()
     val url = "http://${address.hostAddress}:${server.localPort}"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var acceptJob: kotlinx.coroutines.Job? = null
     private val clients = Collections.synchronizedSet(mutableSetOf<Socket>())
     private val slots = Semaphore(8)
     private var badCodes = 0
     private var blockedUntil = 0L
 
+    fun isAlive(): Boolean = !server.isClosed && acceptJob?.isActive == true
+
     fun start() {
-        scope.launch {
+        acceptJob = scope.launch {
             while (!server.isClosed) {
                 val client = try { server.accept() } catch (_: IOException) { break }
                 if (!slots.tryAcquire()) { client.close(); continue }
@@ -76,8 +79,13 @@ class IptvWebServer(
                 return respond(socket, WebReply(400))
             }
         }
-        if (headers["host"] != url.removePrefix("http://") ||
-            headers["origin"]?.let { it != url } == true || headers.containsKey("transfer-encoding")) {
+        val expectedPort = ":${server.localPort}"
+        val hostHeader = headers["host"].orEmpty()
+        val originHeader = headers["origin"]
+        if (!hostHeader.endsWith(expectedPort) ||
+            (originHeader != null && !originHeader.endsWith(expectedPort)) ||
+            headers.containsKey("transfer-encoding")
+        ) {
             return respond(socket, WebReply(403))
         }
         val method = request[0]
@@ -154,15 +162,21 @@ class IptvWebServer(
         const val MAX_BODY_BYTES = 16 * 1024 * 1024
         private val PREFERRED_PORTS = intArrayOf(8050, 8060, 8070)
 
-        private fun bindServerSocket(address: InetAddress): ServerSocket {
+        private fun bindServerSocket(): ServerSocket {
             for (port in PREFERRED_PORTS) {
                 try {
-                    return ServerSocket(port, 8, address)
+                    return ServerSocket().apply {
+                        reuseAddress = true
+                        bind(java.net.InetSocketAddress(port), 8)
+                    }
                 } catch (_: IOException) {
                     // Port already in use, try next
                 }
             }
-            return ServerSocket(0, 8, address)
+            return ServerSocket().apply {
+                reuseAddress = true
+                bind(java.net.InetSocketAddress(0), 8)
+            }
         }
     }
 }

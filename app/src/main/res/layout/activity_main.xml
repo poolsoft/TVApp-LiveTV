@@ -24,8 +24,9 @@
         android:id="@+id/secondary_iptv_player_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:padding="2dp"
+        android:padding="0dp"
         android:visibility="gone"
+        app:resize_mode="fill"
         app:show_buffering="when_playing"
         app:surface_type="texture_view"
         app:use_controller="false" />

@@ -1176,4 +1176,17 @@
     <string name="web_remote_pip_audio">PiP Sesi</string>
     <string name="web_remote_pip_swap">PiP Yer Değiştir</string>
     <string name="web_remote_pip_close">PiP Kapat</string>
+    <string name="pip_fullscreen_toggle">Tam Ekran / Küçült</string>
+    <string name="web_tab_stats">İstatistikler</string>
+    <string name="watch_stats_title">İzleme İstatistikleri</string>
+    <string name="watch_stats_total">Toplam İzleme</string>
+    <string name="watch_stats_today">Bugün</string>
+    <string name="watch_stats_week">Son 7 Gün</string>
+    <string name="watch_stats_sources">Kaynak Dağılımı</string>
+    <string name="watch_stats_sources_format">DVB %1$s · IPTV %2$s</string>
+    <string name="watch_stats_top_channels">En Çok İzlenen Kanallar</string>
+    <string name="watch_stats_top_categories">En Çok İzlenen Kategoriler</string>
+    <string name="watch_stats_clear">İstatistikleri Sıfırla</string>
+    <string name="watch_stats_clear_confirm">Tüm kanal izleme istatistikleri sıfırlansın mı?</string>
+    <string name="watch_stats_empty">Henüz yeterli izleme verisi birikmedi (10 sn üzeri izlemeler kaydedilir).</string>
 </resources>

@@ -140,6 +140,7 @@ tr.preview-moved td{background:rgba(240,179,66,0.12)}
     <button type="button" class="nav-tab active" data-tab="sources" data-label="tabSources"></button>
     <button type="button" class="nav-tab" data-tab="editor" data-label="tabEditor"></button>
     <button type="button" class="nav-tab" data-tab="remote" data-label="tabRemote"></button>
+    <button type="button" class="nav-tab" data-tab="stats" data-label="tabStats"></button>
   </div>
 </header>
 <main>
@@ -390,6 +391,34 @@ tr.preview-moved td{background:rgba(240,179,66,0.12)}
         <button type="button" data-rkey="7">0</button>
         <button type="button" data-rkey="176">⚙</button>
       </div>
+    </div>
+  </div>
+
+  <!-- TAB 4: WATCH STATS DASHBOARD -->
+  <div id="tabContentStats" hidden style="grid-column:1 / -1">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+      <h2 data-label="statsTitle" style="margin:0"></h2>
+      <div style="display:flex;gap:8px">
+        <button type="button" id="statsRefreshBtn" class="btn-select">↻</button>
+        <button type="button" id="statsClearBtn" class="btn-delete" data-label="statsClear"></button>
+      </div>
+    </div>
+    <div id="statsSummaryGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:14px">
+      <div class="remote-status" style="display:block"><div class="meta" data-label="statsTotal"></div><strong id="statsTotalVal" style="font-size:20px;color:#59baff">—</strong></div>
+      <div class="remote-status" style="display:block"><div class="meta" data-label="statsToday"></div><strong id="statsTodayVal" style="font-size:20px">—</strong></div>
+      <div class="remote-status" style="display:block"><div class="meta" data-label="statsWeek"></div><strong id="statsWeekVal" style="font-size:20px">—</strong></div>
+      <div class="remote-status" style="display:block"><div class="meta" data-label="statsSources"></div><strong id="statsSourcesVal" style="font-size:14px">—</strong></div>
+    </div>
+    <div id="statsEmptyBox" class="remote-status" hidden><span data-label="statsEmpty"></span></div>
+    <div id="statsListsGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">
+      <section style="margin:0">
+        <h3 data-label="statsTopChannels" style="margin:0 0 10px 0"></h3>
+        <div id="statsChannelsList" style="display:grid;gap:8px"></div>
+      </section>
+      <section style="margin:0">
+        <h3 data-label="statsTopCategories" style="margin:0 0 10px 0"></h3>
+        <div id="statsCategoriesList" style="display:grid;gap:8px"></div>
+      </section>
     </div>
   </div>
 
@@ -658,6 +687,7 @@ $('navTabs').querySelectorAll('.nav-tab').forEach(btn => {
     $('tabContentSources').hidden = (activeTab !== 'sources');
     $('tabContentEditor').hidden = (activeTab !== 'editor');
     $('tabContentRemote').hidden = (activeTab !== 'remote');
+    $('tabContentStats').hidden = (activeTab !== 'stats');
     if (remotePollTimer) { clearInterval(remotePollTimer); remotePollTimer = null; }
     if (activeTab === 'editor') {
       loadEditorCategories();
@@ -668,6 +698,9 @@ $('navTabs').querySelectorAll('.nav-tab').forEach(btn => {
     if (activeTab === 'remote') {
       refreshRemoteState();
       remotePollTimer = setInterval(refreshRemoteState, 3000);
+    }
+    if (activeTab === 'stats') {
+      loadWatchStats();
     }
   };
 });
@@ -1991,6 +2024,68 @@ document.querySelectorAll('#tabContentRemote button[data-vol]').forEach(btn => {
 $('remoteBringFrontBtn').onclick = async () => {
   try {
     await request('/command', { action: 'remote_bring_front' });
+  } catch(e) { status(e.message); }
+};
+
+function fmtDur(sec) {
+  const s = Math.max(0, sec || 0);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (h > 0 && m > 0) return `${h} sa ${m} dk`;
+  if (h > 0) return `${h} sa`;
+  if (m > 0) return `${m} dk`;
+  return `${r} sn`;
+}
+
+function renderStatBars(containerId, items, maxSec, labelBuilder) {
+  const box = $(containerId);
+  box.replaceChildren();
+  items.forEach((item, idx) => {
+    const row = document.createElement('div');
+    const top = document.createElement('div');
+    top.style.cssText = 'display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:4px';
+    const lbl = document.createElement('span');
+    lbl.textContent = labelBuilder(item, idx);
+    const val = document.createElement('span');
+    val.style.color = '#59baff';
+    val.textContent = fmtDur(item.seconds);
+    top.append(lbl, val);
+    const track = document.createElement('div');
+    track.className = 'health-progress-track';
+    const fill = document.createElement('div');
+    fill.className = 'health-progress-fill';
+    fill.style.width = Math.max(3, Math.round((item.seconds / Math.max(1, maxSec)) * 100)) + '%';
+    track.append(fill);
+    row.append(top, track);
+    box.append(row);
+  });
+}
+
+async function loadWatchStats() {
+  try {
+    const s = await request('/command', { action: 'watch_stats' });
+    $('statsTotalVal').textContent = fmtDur(s.totalSeconds);
+    $('statsTodayVal').textContent = fmtDur(s.todaySeconds);
+    $('statsWeekVal').textContent = fmtDur(s.last7DaysSeconds);
+    $('statsSourcesVal').textContent = `DVB ${fmtDur(s.tifSeconds)} · IPTV ${fmtDur(s.iptvSeconds)}`;
+    const channels = s.topChannels || [];
+    const cats = s.topCategories || [];
+    $('statsEmptyBox').hidden = channels.length > 0;
+    $('statsListsGrid').hidden = channels.length === 0;
+    const maxCh = channels.reduce((m, c) => Math.max(m, c.seconds || 0), 1);
+    const maxCat = cats.reduce((m, c) => Math.max(m, c.seconds || 0), 1);
+    renderStatBars('statsChannelsList', channels, maxCh, (c, i) => `${i + 1}. ${c.name} (${c.count}× · ${c.source === 'IPTV' ? 'IPTV' : 'DVB'})`);
+    renderStatBars('statsCategoriesList', cats, maxCat, c => c.category);
+  } catch(e) { status(e.message); }
+}
+
+$('statsRefreshBtn').onclick = loadWatchStats;
+$('statsClearBtn').onclick = async () => {
+  if (!confirm('Tüm izleme istatistikleri sıfırlansın mı?')) return;
+  try {
+    await request('/command', { action: 'watch_stats_clear' });
+    await loadWatchStats();
   } catch(e) { status(e.message); }
 };
 </script></body></html>

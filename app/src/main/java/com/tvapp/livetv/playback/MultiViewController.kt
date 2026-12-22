@@ -1,12 +1,14 @@
 package com.tvapp.livetv.playback
 
 import android.content.DialogInterface
+import android.graphics.Color
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewOutlineProvider
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridLayout
@@ -82,6 +84,8 @@ class MultiViewController(
         private set
     var iptvOverlayAudioActive = false
         private set
+    var iptvOverlayFullscreen = false
+        private set
 
     var iptvGridActive = false
         private set
@@ -108,9 +112,8 @@ class MultiViewController(
 
     fun setColorPalette(palette: AppColorPalette) {
         colorPalette = palette
-        if (iptvOverlayActive && iptvOverlayAudioActive) {
-            binding.secondaryIptvPlayerView.background =
-                AppPaletteAppearance.pipAktifCerceveArkaPlani(binding.root.context, colorPalette)
+        if (iptvOverlayActive) {
+            applyPipSurfaceStyle()
         }
     }
     private var gridTifSurfaceLayoutListenerAttached = false
@@ -245,22 +248,13 @@ class MultiViewController(
         iptvOverlayActive = true
         iptvOverlayChannel = channel
         iptvOverlayAudioActive = false
+        iptvOverlayFullscreen = false
         multiViewDraftInitialized = true
         multiViewDraft.clear()
         listOf(background, channel).forEach { multiViewDraft[it.sourceKey] = it }
         endBlackout("IPTV_OVERLAY")
         osdCoordinator.setPlaybackMode(PlaybackSurfaceMode.IPTV_OVERLAY)
-        val width = (activity.resources.displayMetrics.widthPixels * 0.32f).toInt()
-        val height = (width * 9f / 16f).toInt()
-        binding.secondaryIptvPlayerView.layoutParams =
-            (binding.secondaryIptvPlayerView.layoutParams as FrameLayout.LayoutParams).apply {
-                this.width = width
-                this.height = height
-                gravity = Gravity.END or Gravity.BOTTOM
-                setMargins(20.dp, 20.dp, 20.dp, 20.dp)
-            }
-        binding.secondaryIptvPlayerView.elevation = 16.dp.toFloat()
-        binding.secondaryIptvPlayerView.setBackgroundResource(R.drawable.bg_pip_border_idle)
+        applyPipSurfaceStyle()
         binding.secondaryIptvPlayerView.visibility = View.VISIBLE
         binding.secondaryIptvPlayerView.setOnClickListener { switchOverlayToMultiView() }
         secondaryIptvPlayback.setMuted(true)
@@ -270,6 +264,56 @@ class MultiViewController(
         debugLog.recordDebug("IPTV_OVERLAY_START | channel=${channel.sourceKey}")
     }
 
+    private fun applyPipSurfaceStyle() {
+        val view = binding.secondaryIptvPlayerView
+        val params = view.layoutParams as FrameLayout.LayoutParams
+        if (iptvOverlayFullscreen) {
+            view.layoutParams = params.apply {
+                width = FrameLayout.LayoutParams.MATCH_PARENT
+                height = FrameLayout.LayoutParams.MATCH_PARENT
+                gravity = Gravity.FILL
+                setMargins(0, 0, 0, 0)
+            }
+            view.elevation = 16.dp.toFloat()
+            view.clipToOutline = false
+            view.setBackgroundColor(Color.BLACK)
+            view.foreground = null
+        } else {
+            val width = (activity.resources.displayMetrics.widthPixels * 0.32f).toInt()
+            val height = (width * 9f / 16f).toInt()
+            view.layoutParams = params.apply {
+                this.width = width
+                this.height = height
+                gravity = Gravity.END or Gravity.BOTTOM
+                setMargins(20.dp, 20.dp, 20.dp, 20.dp)
+            }
+            view.elevation = 16.dp.toFloat()
+            view.background = AppPaletteAppearance.pipArkaPlan(binding.root.context)
+            view.outlineProvider = ViewOutlineProvider.BACKGROUND
+            view.clipToOutline = true
+            view.foreground = if (iptvOverlayAudioActive) {
+                AppPaletteAppearance.pipAktifCerceveArkaPlani(binding.root.context, colorPalette)
+            } else {
+                ContextCompat.getDrawable(activity, R.drawable.bg_pip_border_idle)
+            }
+        }
+    }
+
+    fun toggleOverlayFullscreen() {
+        if (!iptvOverlayActive) return
+        iptvOverlayFullscreen = !iptvOverlayFullscreen
+        applyPipSurfaceStyle()
+        updatePipAudioBadge()
+    }
+
+    fun exitOverlayFullscreen(): Boolean {
+        if (!iptvOverlayActive || !iptvOverlayFullscreen) return false
+        iptvOverlayFullscreen = false
+        applyPipSurfaceStyle()
+        updatePipAudioBadge()
+        return true
+    }
+
     fun setOverlayAudioActive(pipActive: Boolean, showFeedback: Boolean = true) {
         if (!iptvOverlayActive) return
         iptvOverlayAudioActive = pipActive
@@ -277,14 +321,12 @@ class MultiViewController(
             playback.setMuted(true)
             iptvPlayback.setMuted(true)
             secondaryIptvPlayback.setMuted(false)
-            binding.secondaryIptvPlayerView.background =
-                AppPaletteAppearance.pipAktifCerceveArkaPlani(binding.root.context, colorPalette)
         } else {
             secondaryIptvPlayback.setMuted(true)
             playback.setMuted(false)
             iptvPlayback.setMuted(false)
-            binding.secondaryIptvPlayerView.setBackgroundResource(R.drawable.bg_pip_border_idle)
         }
+        applyPipSurfaceStyle()
         updatePipAudioBadge()
         if (showFeedback) {
             val message = if (pipActive) {
@@ -337,6 +379,7 @@ class MultiViewController(
     fun showPipActionsDialog() {
         if (!iptvOverlayActive) return
         val actions = listOf(
+            activity.getString(R.string.pip_fullscreen_toggle) to { toggleOverlayFullscreen() },
             activity.getString(R.string.pip_channel_change) to { showPipChannelReplacementPicker() },
             activity.getString(R.string.pip_swap_with_main) to { swapOverlayWithMain() },
             activity.getString(R.string.pip_to_multiview) to { switchOverlayToMultiView() },
@@ -392,7 +435,10 @@ class MultiViewController(
         iptvOverlayActive = false
         iptvOverlayChannel = null
         iptvOverlayAudioActive = false
+        iptvOverlayFullscreen = false
         binding.secondaryIptvPlayerView.setOnClickListener(null)
+        binding.secondaryIptvPlayerView.clipToOutline = false
+        binding.secondaryIptvPlayerView.foreground = null
         binding.secondaryIptvPlayerView.background = null
         binding.pipAudioBadge.visibility = View.GONE
         osdCoordinator.setPlaybackMode(PlaybackSurfaceMode.SINGLE)

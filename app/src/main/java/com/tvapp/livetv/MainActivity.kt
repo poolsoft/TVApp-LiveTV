@@ -277,6 +277,9 @@ class MainActivity : TvRemoteActivity() {
     private var normalPanelChannels: List<LiveChannel> = emptyList()
     private var normalPanelIndeksHaritasi: Map<String, Int> = emptyMap()
     private val currentPrograms = mutableMapOf<String, ProgramSummary>()
+    private val izlemeIstatistikStore by lazy { com.tvapp.livetv.data.IzlemeIstatistikStore(this) }
+    private var aktifIzlemeKanali: LiveChannel? = null
+    private var aktifIzlemeBaslangicMs: Long = 0L
     private var currentChannel: LiveChannel? = null
     private var pendingTuneStartedAt = 0L
     private var pendingTuneSourceKey: String? = null
@@ -1612,6 +1615,7 @@ class MainActivity : TvRemoteActivity() {
         }
         val previousSource = currentChannel?.source
         saveCurrentIptvResumePosition()
+        izlemeOturumunuKaydet(yeniKanal = channel)
         debugLog.recordDebug(
             "CHANNEL_SELECT | number=${channel.displayNumber}, key=${channel.sourceKey}",
         )
@@ -6617,7 +6621,9 @@ class MainActivity : TvRemoteActivity() {
                 setInfoBarVisible(false)
             }
             RemoteAction.SHOW_RECENT_CHANNELS -> when (osdCoordinator.state.playbackMode) {
-                PlaybackSurfaceMode.IPTV_OVERLAY -> stopIptvOverlay()
+                PlaybackSurfaceMode.IPTV_OVERLAY -> {
+                    if (!multiViewController.exitOverlayFullscreen()) stopIptvOverlay()
+                }
                 PlaybackSurfaceMode.INTERNAL_MINI_PLAYER -> toggleInternalMiniPlayer()
                 else -> showRecentChannels()
             }
@@ -6889,6 +6895,7 @@ class MainActivity : TvRemoteActivity() {
         override fun isIptvOverlayActive(): Boolean = iptvOverlayActive
         override fun isIptvOverlayAudioActive(): Boolean = multiViewController.iptvOverlayAudioActive
         override fun showPipActionsDialog() = multiViewController.showPipActionsDialog()
+        override fun toggleIptvOverlayFullscreen() = multiViewController.toggleOverlayFullscreen()
         override fun setIptvOverlayAudio(pipActive: Boolean) =
             multiViewController.setOverlayAudioActive(pipActive)
         override fun toggleIptvOverlayAudio() =
@@ -7102,6 +7109,7 @@ class MainActivity : TvRemoteActivity() {
         com.tvapp.livetv.web.WebAdminHost.pipOynatmaDinleyicisiKaldir(webPipDinleyicisi)
         com.tvapp.livetv.web.WebAdminHost.kumandaTusuDinleyicisiKaldir(webKumandaDinleyicisi)
         com.tvapp.livetv.web.WebAdminHost.canliDurumSaglayici = null
+        izlemeOturumunuKaydet(yeniKanal = null)
         webDegisimJob?.cancel()
         saveCurrentIptvResumePosition()
         if (::debugLog.isInitialized) {
@@ -7287,6 +7295,11 @@ class MainActivity : TvRemoteActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.tvapp.livetv.web.WebAdminHost.ensureRunningIfEnabled(this)
+        if (aktifIzlemeKanali == null && currentChannel != null) {
+            aktifIzlemeKanali = currentChannel
+            aktifIzlemeBaslangicMs = SystemClock.elapsedRealtime()
+        }
         if (webDegisikligiBekliyor && ::repository.isInitialized) {
             webDegisikligiBekliyor = false
             loadChannels(preserveCurrentPlayback = true)
@@ -7296,5 +7309,29 @@ class MainActivity : TvRemoteActivity() {
     override fun onPause() {
         super.onPause()
         saveCurrentIptvResumePosition(force = true)
+        izlemeOturumunuKaydet(yeniKanal = null)
+    }
+
+    private fun izlemeOturumunuKaydet(yeniKanal: LiveChannel?) {
+        val simdi = SystemClock.elapsedRealtime()
+        val onceki = aktifIzlemeKanali
+        val baslangic = aktifIzlemeBaslangicMs
+        aktifIzlemeKanali = yeniKanal
+        aktifIzlemeBaslangicMs = if (yeniKanal != null) simdi else 0L
+        if (onceki != null && baslangic > 0L) {
+            val sureSn = (simdi - baslangic) / 1_000L
+            if (sureSn >= com.tvapp.livetv.data.IzlemeIstatistikStore.MIN_KAYIT_SURE_SN) {
+                val kaynak = if (onceki.source == LiveChannel.Source.IPTV) "IPTV" else "TIF"
+                lifecycleScope.launch(Dispatchers.IO) {
+                    izlemeIstatistikStore.oturumKaydet(
+                        sourceKey = onceki.sourceKey,
+                        kanalAdi = onceki.displayName,
+                        kaynakTuru = kaynak,
+                        kategori = onceki.groupTitle,
+                        sureSaniye = sureSn,
+                    )
+                }
+            }
+        }
     }
 }

@@ -223,7 +223,13 @@ class RemoteInputRouter(
                             env.showQuickHubDialog()
                         }
                     },
-                    onShortPress = { env.toggleChannelPanel() },
+                    onShortPress = {
+                        if (env.isIptvOverlayActive() && env.isIptvOverlayAudioActive()) {
+                            env.toggleIptvOverlayFullscreen()
+                        } else {
+                            env.toggleChannelPanel()
+                        }
+                    },
                 )
             } else if (event.action == KeyEvent.ACTION_UP) {
                 okKeyGate.onUp()
@@ -563,6 +569,7 @@ interface RemoteInputEnv {
     fun isIptvOverlayActive(): Boolean = false
     fun isIptvOverlayAudioActive(): Boolean = false
     fun showPipActionsDialog() {}
+    fun toggleIptvOverlayFullscreen() {}
     fun setIptvOverlayAudio(pipActive: Boolean) {}
     fun toggleIptvOverlayAudio() {}
     fun swapIptvOverlayWithMain() {}
