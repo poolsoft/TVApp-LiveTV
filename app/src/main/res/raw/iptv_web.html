@@ -139,6 +139,7 @@ tr.preview-moved td{background:rgba(240,179,66,0.12)}
   <div class="nav-tabs" id="navTabs" hidden>
     <button type="button" class="nav-tab active" data-tab="sources" data-label="tabSources"></button>
     <button type="button" class="nav-tab" data-tab="editor" data-label="tabEditor"></button>
+    <button type="button" class="nav-tab" data-tab="xmltv" data-label="tabXmltv"></button>
     <button type="button" class="nav-tab" data-tab="remote" data-label="tabRemote"></button>
     <button type="button" class="nav-tab" data-tab="stats" data-label="tabStats"></button>
   </div>
@@ -204,10 +205,16 @@ tr.preview-moved td{background:rgba(240,179,66,0.12)}
       <h2 data-label="saved"></h2>
       <div id="sources"></div>
     </section>
+  </div>
 
-    <section style="grid-column:1 / -1">
-      <h2 data-label="xmltvSectionTitle"></h2>
-      <form id="xmltvForm" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+  <!-- TAB 3: XMLTV EPG -->
+  <div id="tabContentXmltv" hidden style="grid-column:1 / -1">
+    <section style="margin:0">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">
+        <h2 data-label="xmltvSectionTitle" style="margin:0"></h2>
+        <button type="button" id="xmltvListRefreshBtn" class="btn-select">↻</button>
+      </div>
+      <form id="xmltvForm" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
         <input id="xmltvName" maxlength="120" style="flex:1;min-width:160px" placeholder="EPG Adı (opsiyonel)">
         <input id="xmltvUrl" type="url" required autocomplete="off" style="flex:2;min-width:240px" placeholder="https://.../epg.xml veya .xml.gz">
         <button type="submit" id="xmltvAddBtn" class="primary-btn" data-label="xmltvAddBtn"></button>
@@ -717,6 +724,7 @@ $('navTabs').querySelectorAll('.nav-tab').forEach(btn => {
     activeTab = btn.dataset.tab;
     $('tabContentSources').hidden = (activeTab !== 'sources');
     $('tabContentEditor').hidden = (activeTab !== 'editor');
+    $('tabContentXmltv').hidden = (activeTab !== 'xmltv');
     $('tabContentRemote').hidden = (activeTab !== 'remote');
     $('tabContentStats').hidden = (activeTab !== 'stats');
     if (remotePollTimer) { clearInterval(remotePollTimer); remotePollTimer = null; }
@@ -725,6 +733,9 @@ $('navTabs').querySelectorAll('.nav-tab').forEach(btn => {
       loadEditorChannels();
     } else {
       clearSortPreview(false);
+    }
+    if (activeTab === 'xmltv') {
+      loadXmltvSources();
     }
     if (activeTab === 'remote') {
       refreshRemoteState();
@@ -2225,6 +2236,8 @@ function renderXmltvSources(list) {
     box.append(row);
   });
 }
+
+$('xmltvListRefreshBtn').onclick = loadXmltvSources;
 
 $('xmltvForm').onsubmit = async e => {
   e.preventDefault();

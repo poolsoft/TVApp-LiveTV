@@ -1736,6 +1736,7 @@ internal class IptvWebManager(
             "disabled" to R.string.iptv_source_disabled,
             "tabSources" to R.string.web_tab_sources,
             "tabEditor" to R.string.web_tab_channel_editor,
+            "tabXmltv" to R.string.web_tab_xmltv,
             "selectChannels" to R.string.web_select_channels,
             "selectChannelsTitle" to R.string.web_select_channels_title,
             "editorTitle" to R.string.web_channel_editor_title,

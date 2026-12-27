@@ -1208,4 +1208,5 @@
     <string name="web_youtube_pip_start">▶ Open YouTube PiP</string>
     <string name="web_youtube_pip_stop">✕ Close</string>
     <string name="web_youtube_pip_invalid">Enter a valid YouTube URL or video ID.</string>
+    <string name="web_tab_xmltv">EPG (XMLTV)</string>
 </resources>

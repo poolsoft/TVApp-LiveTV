@@ -8,9 +8,13 @@ import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inspector.WindowInspector
 import android.widget.EditText
 import java.lang.ref.WeakReference
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import com.tvapp.livetv.R
 import com.tvapp.livetv.diagnostics.CrashReportStore
 import com.tvapp.livetv.settings.WebAdminPreferencesStore
@@ -300,28 +304,70 @@ object WebAdminHost {
         temizle: Boolean,
         enterGonder: Boolean,
     ): Boolean {
-        val aday = (aktifActivityRef?.get()?.currentFocus as? EditText)
-            ?: sonOdakliInputRef?.get()?.takeIf { it.isAttachedToWindow && it.isShown }
-            ?: return false
-        Handler(Looper.getMainLooper()).post {
-            runCatching {
-                val hedef = (aktifActivityRef?.get()?.currentFocus as? EditText)
-                    ?: sonOdakliInputRef?.get()?.takeIf { it.isAttachedToWindow && it.isShown }
-                    ?: aday
-                if (temizle) {
-                    hedef.setText(metin)
-                } else {
-                    hedef.append(metin)
-                }
-                hedef.setSelection(hedef.text?.length ?: 0)
-                if (enterGonder) {
-                    hedef.onEditorAction(EditorInfo.IME_ACTION_DONE)
-                    hedef.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
-                    hedef.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
-                }
+        val islem: () -> Boolean = {
+            val hedef = enUsttekiEditTextBul()
+            if (hedef == null) {
+                false
+            } else {
+                runCatching {
+                    if (!hedef.hasFocus()) hedef.requestFocus()
+                    if (temizle) {
+                        hedef.setText(metin)
+                    } else {
+                        hedef.append(metin)
+                    }
+                    hedef.setSelection(hedef.text?.length ?: 0)
+                    if (enterGonder) {
+                        hedef.onEditorAction(EditorInfo.IME_ACTION_DONE)
+                        hedef.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                        hedef.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+                    }
+                    true
+                }.getOrDefault(false)
             }
         }
-        return true
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return islem()
+        }
+        var sonuc = false
+        val latch = CountDownLatch(1)
+        Handler(Looper.getMainLooper()).post {
+            try {
+                sonuc = islem()
+            } finally {
+                latch.countDown()
+            }
+        }
+        runCatching { latch.await(1_500L, TimeUnit.MILLISECONDS) }
+        return sonuc
+    }
+
+    private fun enUsttekiEditTextBul(): EditText? {
+        val pencereler = runCatching { WindowInspector.getGlobalWindowViews() }
+            .getOrDefault(emptyList())
+        for (pencere in pencereler.asReversed()) {
+            if (!pencere.isShown) continue
+            val odakli = pencere.findFocus() as? EditText
+            if (odakli != null && odakli.isEnabled && odakli.isShown) return odakli
+        }
+        for (pencere in pencereler.asReversed()) {
+            if (!pencere.isShown) continue
+            val ilk = ilkGorunurEditTextBul(pencere)
+            if (ilk != null) return ilk
+        }
+        return (aktifActivityRef?.get()?.currentFocus as? EditText)?.takeIf { it.isEnabled && it.isShown }
+            ?: sonOdakliInputRef?.get()?.takeIf { it.isAttachedToWindow && it.isShown && it.isEnabled }
+    }
+
+    private fun ilkGorunurEditTextBul(kok: View): EditText? {
+        if (!kok.isShown) return null
+        if (kok is EditText && kok.isEnabled) return kok
+        if (kok is ViewGroup) {
+            for (i in 0 until kok.childCount) {
+                ilkGorunurEditTextBul(kok.getChildAt(i))?.let { return it }
+            }
+        }
+        return null
     }
 
     fun canliDurumOku(): CanliOynatmaDurumu =
