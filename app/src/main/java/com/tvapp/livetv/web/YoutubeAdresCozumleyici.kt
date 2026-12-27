@@ -34,14 +34,16 @@ object YoutubeAdresCozumleyici {
         return aday?.takeIf { VIDEO_ID_DESENI.matches(it) }
     }
 
-    fun embedUrlUret(videoId: String): String =
-        "https://www.youtube.com/embed/$videoId?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1"
+    fun embedUrlUret(videoId: String, sessizBasla: Boolean = true): String {
+        val muteDegeri = if (sessizBasla) 1 else 0
+        return "https://www.youtube.com/embed/$videoId?autoplay=1&mute=$muteDegeri&playsinline=1&rel=0&modestbranding=1&enablejsapi=1"
+    }
 
     fun embedOriginUret(packageName: String): String =
         "https://${packageName.trim().ifBlank { "com.tvapp.livetv" }}"
 
-    fun embedHtmlUret(videoId: String): String {
-        val url = embedUrlUret(videoId)
+    fun embedHtmlUret(videoId: String, sessizBasla: Boolean = true): String {
+        val url = embedUrlUret(videoId, sessizBasla)
         return """
             <!DOCTYPE html>
             <html>

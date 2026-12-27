@@ -125,6 +125,7 @@ internal class IptvWebManager(
             return WebReply(200, JSONObject().put("sources", rows).put("busy", operationGate.isBusy).put("message", message).toString())
         }
         val action = data.optString("action")
+        youtubeCanliKomutuIsle(action, data)?.let { return it }
         if (action == "github_manifest") {
             sessionTimeout.touch()
             val user = data.optString("username", com.tvapp.livetv.data.GithubManifestRepository.DEFAULT_USER)
@@ -1699,6 +1700,183 @@ internal class IptvWebManager(
         return toplanan
     }
 
+    private suspend fun youtubeCanliKomutuIsle(action: String, data: JSONObject): WebReply? {
+        if (!action.startsWith("yt_")) return null
+        sessionTimeout.touch()
+        val store = com.tvapp.livetv.data.YoutubeAbonelikStore(context)
+
+        fun durumJson(): JSONObject {
+            val kanallar = store.kanallariOku()
+            val dizi = JSONArray()
+            kanallar.forEach { k ->
+                dizi.put(
+                    JSONObject()
+                        .put("channelId", k.kanalId)
+                        .put("name", k.ad)
+                        .put("handle", k.handle)
+                        .put("logo", k.logoUrl),
+                )
+            }
+            return JSONObject()
+                .put("success", true)
+                .put("channels", dizi)
+                .put("oauthConfigured", store.oauthYapilandirildiMi())
+                .put("oauthConnected", store.oauthBagliMi())
+                .put("oauthClientIdMask", store.oauthClientIdOzet())
+        }
+
+        return when (action) {
+            "yt_state" -> WebReply(200, durumJson().toString())
+            "yt_channel_add" -> {
+                val input = data.optString("input").trim()
+                if (input.isBlank()) {
+                    return WebReply(400, JSONObject().put("success", false).put("error", "Channel required").toString())
+                }
+                val cozulmus = withContext(Dispatchers.IO) {
+                    com.tvapp.livetv.data.YoutubeCanliTarayici.kanalBilgisiCoz(input)
+                } ?: return WebReply(400, JSONObject().put("success", false).put("error", "Channel not resolved").toString())
+                store.kanalEkle(cozulmus)
+                WebReply(200, durumJson().put("added", cozulmus.ad).toString())
+            }
+            "yt_channel_delete" -> {
+                val channelId = data.optString("channelId").trim()
+                store.kanalSil(channelId)
+                WebReply(200, durumJson().toString())
+            }
+            "yt_import_csv" -> {
+                val content = data.optString("content")
+                val parsed = com.tvapp.livetv.data.YoutubeAbonelikStore.takeoutCsvAyristir(content)
+                val added = store.kanallariBirlestir(parsed)
+                WebReply(
+                    200,
+                    durumJson()
+                        .put("parsed", parsed.size)
+                        .put("imported", added)
+                        .toString(),
+                )
+            }
+            "yt_scan_live" -> {
+                val kanallar = store.kanallariOku()
+                val canlilar = withContext(Dispatchers.IO) {
+                    com.tvapp.livetv.data.YoutubeCanliTarayici.topluCanliTara(kanallar)
+                }
+                val arr = JSONArray()
+                canlilar.forEach { y ->
+                    arr.put(
+                        JSONObject()
+                            .put("channelId", y.kanalId)
+                            .put("channelName", y.kanalAdi)
+                            .put("videoId", y.videoId)
+                            .put("title", y.yayinBasligi)
+                            .put("thumbnail", y.kucukResimUrl),
+                    )
+                }
+                WebReply(
+                    200,
+                    JSONObject()
+                        .put("success", true)
+                        .put("scanned", kanallar.size)
+                        .put("live", arr)
+                        .toString(),
+                )
+            }
+            "yt_play" -> {
+                val rawVideoId = data.optString("videoId").trim()
+                val videoId = YoutubeAdresCozumleyici.videoIdCoz(rawVideoId)
+                    ?: return WebReply(400, JSONObject().put("success", false).toString())
+                val fullscreen = data.optBoolean("fullscreen", true)
+                val delivered = WebAdminHost.youtubePipIstegiGonder(videoId, tamEkran = fullscreen)
+                WebReply(
+                    200,
+                    JSONObject()
+                        .put("success", true)
+                        .put("videoId", videoId)
+                        .put("fullscreen", fullscreen)
+                        .put("delivered", delivered)
+                        .toString(),
+                )
+            }
+            "yt_oauth_config_save" -> {
+                val clientId = data.optString("clientId").trim()
+                val clientSecret = data.optString("clientSecret").trim()
+                if (clientId.isBlank()) {
+                    return WebReply(400, JSONObject().put("success", false).put("error", "Client ID required").toString())
+                }
+                store.oauthAyarKaydet(clientId, clientSecret)
+                WebReply(200, durumJson().toString())
+            }
+            "yt_oauth_device_start" -> {
+                val clientId = store.oauthClientIdOku()
+                if (clientId.isBlank()) {
+                    return WebReply(400, JSONObject().put("success", false).put("error", "Client ID required").toString())
+                }
+                val yanit = runCatching {
+                    com.tvapp.livetv.data.YoutubeOAuthIstemci.cihazKoduIste(clientId)
+                }.getOrElse { err ->
+                    return WebReply(502, JSONObject().put("success", false).put("error", err.message ?: "OAuth error").toString())
+                }
+                WebReply(
+                    200,
+                    JSONObject()
+                        .put("success", true)
+                        .put("deviceCode", yanit.deviceCode)
+                        .put("userCode", yanit.userCode)
+                        .put("verificationUrl", yanit.verificationUrl)
+                        .put("expiresInSec", yanit.expiresInSec)
+                        .put("intervalSec", yanit.intervalSec)
+                        .toString(),
+                )
+            }
+            "yt_oauth_device_poll" -> {
+                val deviceCode = data.optString("deviceCode").trim()
+                val clientId = store.oauthClientIdOku()
+                if (deviceCode.isBlank() || clientId.isBlank()) {
+                    return WebReply(400, JSONObject().put("success", false).put("status", "error").toString())
+                }
+                val sonuc = com.tvapp.livetv.data.YoutubeOAuthIstemci.tokenSorgula(
+                    clientId = clientId,
+                    clientSecret = store.oauthClientSecretOku(),
+                    deviceCode = deviceCode,
+                )
+                val statusStr = when (sonuc) {
+                    is com.tvapp.livetv.data.TokenSorguSonucu.Basarili -> {
+                        store.oauthTokenKaydet(sonuc.accessToken, sonuc.refreshToken, sonuc.expiresInSec)
+                        "connected"
+                    }
+                    com.tvapp.livetv.data.TokenSorguSonucu.Bekliyor -> "pending"
+                    com.tvapp.livetv.data.TokenSorguSonucu.Yavasla -> "slow_down"
+                    is com.tvapp.livetv.data.TokenSorguSonucu.Hata -> "error:${sonuc.kod}"
+                }
+                WebReply(
+                    200,
+                    durumJson()
+                        .put("status", statusStr)
+                        .toString(),
+                )
+            }
+            "yt_oauth_sync" -> {
+                val abonelikler = runCatching {
+                    com.tvapp.livetv.data.YoutubeOAuthIstemci.gecerliTokenIleAbonelikCek(store)
+                }.getOrElse { err ->
+                    return WebReply(502, JSONObject().put("success", false).put("error", err.message ?: "Sync error").toString())
+                }
+                val added = store.kanallariBirlestir(abonelikler)
+                WebReply(
+                    200,
+                    durumJson()
+                        .put("synced", abonelikler.size)
+                        .put("imported", added)
+                        .toString(),
+                )
+            }
+            "yt_oauth_logout" -> {
+                store.oauthBaglantiKes()
+                WebReply(200, durumJson().toString())
+            }
+            else -> null
+        }
+    }
+
     private fun httpUrl(data: JSONObject): String = data.getString("url").trim().also {
         val uri = java.net.URI(it)
         require(uri.scheme in listOf("http", "https") && !uri.host.isNullOrBlank())
@@ -1849,6 +2027,20 @@ internal class IptvWebManager(
             "youtubePipStart" to R.string.web_youtube_pip_start,
             "youtubePipStop" to R.string.web_youtube_pip_stop,
             "youtubePipInvalid" to R.string.web_youtube_pip_invalid,
+            "tabYoutube" to R.string.web_tab_youtube,
+            "ytLiveTitle" to R.string.web_yt_live_title,
+            "ytScanBtn" to R.string.web_yt_scan_btn,
+            "ytChannelsTitle" to R.string.web_yt_channels_title,
+            "ytAddHint" to R.string.web_yt_add_hint,
+            "ytAddBtn" to R.string.web_yt_add_btn,
+            "ytCsvBtn" to R.string.web_yt_csv_btn,
+            "ytOAuthTitle" to R.string.web_yt_oauth_title,
+            "ytOAuthSave" to R.string.web_yt_oauth_save,
+            "ytOAuthConnect" to R.string.web_yt_oauth_connect,
+            "ytOAuthSync" to R.string.web_yt_oauth_sync,
+            "ytOAuthLogout" to R.string.web_yt_oauth_logout,
+            "ytPlayFullscreen" to R.string.web_yt_play_fullscreen,
+            "ytPlayPip" to R.string.web_yt_play_pip,
         )
         private const val MAX_HEALTH_CHECK_KEYS = 1000
         private const val KATALOG_TARAMA_SAYFA_BOYUTU = 2000

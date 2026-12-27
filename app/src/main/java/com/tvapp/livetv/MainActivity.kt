@@ -552,11 +552,11 @@ class MainActivity : TvRemoteActivity() {
             if (!isDestroyed) webKumandaTusuUygula(keyCode, longPress)
         }
     }
-    private val webYoutubePipDinleyicisi: (String?) -> Unit = { videoId ->
+    private val webYoutubePipDinleyicisi: (String?, Boolean) -> Unit = { videoId, tamEkran ->
         runOnUiThread {
             if (!isDestroyed) {
                 if (videoId.isNullOrBlank()) youtubePipKapat()
-                else youtubePipBaslat(videoId)
+                else youtubePipBaslat(videoId, baslangicTamEkran = tamEkran)
             }
         }
     }
@@ -7285,7 +7285,7 @@ class MainActivity : TvRemoteActivity() {
     }
 
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
-    private fun youtubePipBaslat(videoId: String) {
+    private fun youtubePipBaslat(videoId: String, baslangicTamEkran: Boolean = false) {
         if (iptvOverlayActive) stopIptvOverlay()
         if (iptvGridActive) stopIptvGrid(resumePrevious = false)
         hideChannelPanel()
@@ -7305,15 +7305,22 @@ class MainActivity : TvRemoteActivity() {
             youtubePipWebHazir = true
         }
         youtubePipAktif = true
-        youtubePipSesAktif = false
-        youtubePipTamEkran = false
+        youtubePipSesAktif = baslangicTamEkran
+        youtubePipTamEkran = baslangicTamEkran
+        if (baslangicTamEkran) {
+            playback.setMuted(true)
+            iptvPlayback.setMuted(true)
+        }
         youtubePipStilUygula()
         youtubePipRozetGuncelle()
         wv.visibility = View.VISIBLE
         wv.onResume()
         wv.loadDataWithBaseURL(
             com.tvapp.livetv.web.YoutubeAdresCozumleyici.embedOriginUret(packageName),
-            com.tvapp.livetv.web.YoutubeAdresCozumleyici.embedHtmlUret(videoId),
+            com.tvapp.livetv.web.YoutubeAdresCozumleyici.embedHtmlUret(
+                videoId = videoId,
+                sessizBasla = !baslangicTamEkran,
+            ),
             "text/html",
             "utf-8",
             null,

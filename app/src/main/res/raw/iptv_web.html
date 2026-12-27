@@ -140,6 +140,7 @@ tr.preview-moved td{background:rgba(240,179,66,0.12)}
     <button type="button" class="nav-tab active" data-tab="sources" data-label="tabSources"></button>
     <button type="button" class="nav-tab" data-tab="editor" data-label="tabEditor"></button>
     <button type="button" class="nav-tab" data-tab="xmltv" data-label="tabXmltv"></button>
+    <button type="button" class="nav-tab" data-tab="youtube" data-label="tabYoutube"></button>
     <button type="button" class="nav-tab" data-tab="remote" data-label="tabRemote"></button>
     <button type="button" class="nav-tab" data-tab="stats" data-label="tabStats"></button>
   </div>
@@ -459,6 +460,55 @@ tr.preview-moved td{background:rgba(240,179,66,0.12)}
     </div>
   </div>
 
+  <!-- TAB 5: YOUTUBE LIVE CLIENT -->
+  <div id="tabContentYoutube" hidden style="grid-column:1 / -1">
+    <div style="display:grid;gap:14px">
+      <section style="margin:0">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:10px">
+          <h2 data-label="ytLiveTitle" style="margin:0"></h2>
+          <button type="button" id="ytScanBtn" class="primary-btn" data-label="ytScanBtn"></button>
+        </div>
+        <div id="ytLiveList" style="display:grid;gap:8px"></div>
+      </section>
+
+      <section style="margin:0">
+        <h3 data-label="ytChannelsTitle" style="margin:0 0 10px 0"></h3>
+        <form id="ytAddForm" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+          <input id="ytChannelInput" style="flex:1;min-width:220px" placeholder="@kanaladi, youtube.com/@... veya UC...">
+          <button type="submit" class="primary-btn" data-label="ytAddBtn"></button>
+        </form>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+          <input type="file" id="ytCsvFile" accept=".csv,text/csv" style="flex:1;min-width:200px">
+          <button type="button" id="ytCsvImportBtn" class="btn-select" data-label="ytCsvBtn"></button>
+        </div>
+        <div id="ytChannelsList" style="display:grid;gap:6px;max-height:280px;overflow-y:auto"></div>
+      </section>
+
+      <section style="margin:0">
+        <details id="ytOAuthDetails">
+          <summary style="cursor:pointer;font-weight:700" data-label="ytOAuthTitle"></summary>
+          <div style="display:grid;gap:10px;margin-top:12px">
+            <div id="ytOAuthStatusText" class="meta"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <input id="ytOAuthClientId" autocomplete="off" style="flex:2;min-width:220px" placeholder="Google OAuth Client ID (TV / Limited Input)">
+              <input id="ytOAuthClientSecret" type="password" autocomplete="off" style="flex:1;min-width:160px" placeholder="Client Secret (opsiyonel)">
+              <button type="button" id="ytOAuthSaveBtn" class="btn-select" data-label="ytOAuthSave"></button>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" id="ytOAuthConnectBtn" class="primary-btn" data-label="ytOAuthConnect"></button>
+              <button type="button" id="ytOAuthSyncBtn" class="btn-select" data-label="ytOAuthSync"></button>
+              <button type="button" id="ytOAuthLogoutBtn" class="btn-delete" data-label="ytOAuthLogout"></button>
+            </div>
+            <div id="ytOAuthDeviceBox" class="remote-status" hidden style="display:grid;gap:6px">
+              <div><a id="ytOAuthDeviceUrl" href="https://www.google.com/device" target="_blank" rel="noopener" style="color:#59baff"></a></div>
+              <div style="font-size:22px;font-weight:700;letter-spacing:3px" id="ytOAuthDeviceCode"></div>
+            </div>
+          </div>
+        </details>
+      </section>
+    </div>
+  </div>
+
 </div>
 
 <!-- DIALOG: RENAME SOURCE -->
@@ -725,6 +775,7 @@ $('navTabs').querySelectorAll('.nav-tab').forEach(btn => {
     $('tabContentSources').hidden = (activeTab !== 'sources');
     $('tabContentEditor').hidden = (activeTab !== 'editor');
     $('tabContentXmltv').hidden = (activeTab !== 'xmltv');
+    $('tabContentYoutube').hidden = (activeTab !== 'youtube');
     $('tabContentRemote').hidden = (activeTab !== 'remote');
     $('tabContentStats').hidden = (activeTab !== 'stats');
     if (remotePollTimer) { clearInterval(remotePollTimer); remotePollTimer = null; }
@@ -736,6 +787,9 @@ $('navTabs').querySelectorAll('.nav-tab').forEach(btn => {
     }
     if (activeTab === 'xmltv') {
       loadXmltvSources();
+    }
+    if (activeTab === 'youtube') {
+      loadYoutubeState();
     }
     if (activeTab === 'remote') {
       refreshRemoteState();
@@ -2289,6 +2343,209 @@ $('youtubePipStartBtn').onclick = async () => {
 $('youtubePipStopBtn').onclick = async () => {
   try {
     await request('/command', { action: 'youtube_pip_stop' });
+  } catch(e) { status(e.message); }
+};
+
+if (L.ytAddHint) $('ytChannelInput').placeholder = L.ytAddHint;
+let ytOAuthPollTimer = null;
+
+function renderYoutubeState(res) {
+  const list = $('ytChannelsList');
+  list.textContent = '';
+  const channels = res.channels || [];
+  if (!channels.length) {
+    const empty = document.createElement('div');
+    empty.className = 'meta';
+    empty.textContent = 'Henüz takip edilen YouTube kanalı yok.';
+    list.appendChild(empty);
+  } else {
+    channels.forEach(c => {
+      const row = document.createElement('div');
+      row.className = 'remote-status';
+      row.style.justifyContent = 'space-between';
+      const left = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = c.name || c.channelId;
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = c.handle ? (c.handle + ' · ' + c.channelId) : c.channelId;
+      left.appendChild(title);
+      left.appendChild(meta);
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn-delete';
+      delBtn.textContent = L.delete || 'Sil';
+      delBtn.onclick = async () => {
+        try {
+          const r = await request('/command', { action: 'yt_channel_delete', channelId: c.channelId });
+          renderYoutubeState(r);
+        } catch(e) { status(e.message); }
+      };
+      row.appendChild(left);
+      row.appendChild(delBtn);
+      list.appendChild(row);
+    });
+  }
+  const st = [];
+  st.push(res.oauthConfigured ? ('Client ID: ' + (res.oauthClientIdMask || 'OK')) : 'Client ID ayarlı değil');
+  st.push(res.oauthConnected ? 'Google Bağlı' : 'Bağlı değil');
+  $('ytOAuthStatusText').textContent = st.join(' · ');
+  $('ytOAuthSyncBtn').disabled = !res.oauthConnected;
+  $('ytOAuthLogoutBtn').disabled = !res.oauthConnected;
+}
+
+function renderYoutubeLive(items) {
+  const box = $('ytLiveList');
+  box.textContent = '';
+  if (!items || !items.length) {
+    const empty = document.createElement('div');
+    empty.className = 'remote-status';
+    empty.textContent = 'Şu an aktif canlı yayın bulunamadı.';
+    box.appendChild(empty);
+    return;
+  }
+  items.forEach(item => {
+    const row = document.createElement('div');
+    row.className = 'remote-status';
+    row.style.justifyContent = 'space-between';
+    row.style.flexWrap = 'wrap';
+    const left = document.createElement('div');
+    left.style.flex = '1';
+    left.style.minWidth = '200px';
+    const ch = document.createElement('strong');
+    ch.textContent = '● ' + (item.channelName || item.channelId);
+    ch.style.color = '#ff7b7b';
+    const ttl = document.createElement('div');
+    ttl.className = 'meta';
+    ttl.textContent = item.title || item.videoId;
+    left.appendChild(ch);
+    left.appendChild(ttl);
+
+    const actions = document.createElement('div');
+    actions.style.display = 'flex';
+    actions.style.gap = '8px';
+    const fullBtn = document.createElement('button');
+    fullBtn.type = 'button';
+    fullBtn.className = 'primary-btn';
+    fullBtn.textContent = L.ytPlayFullscreen || 'Tam Ekran';
+    fullBtn.onclick = () => playYoutubeLive(item.videoId, true);
+    const pipBtn = document.createElement('button');
+    pipBtn.type = 'button';
+    pipBtn.className = 'btn-select';
+    pipBtn.textContent = L.ytPlayPip || 'PiP Aç';
+    pipBtn.onclick = () => playYoutubeLive(item.videoId, false);
+    actions.appendChild(fullBtn);
+    actions.appendChild(pipBtn);
+
+    row.appendChild(left);
+    row.appendChild(actions);
+    box.appendChild(row);
+  });
+}
+
+async function playYoutubeLive(videoId, fullscreen) {
+  try {
+    await request('/command', { action: 'yt_play', videoId, fullscreen });
+    status('YouTube: ' + videoId);
+  } catch(e) { status(e.message); }
+}
+
+async function loadYoutubeState() {
+  try {
+    const res = await request('/command', { action: 'yt_state' });
+    renderYoutubeState(res);
+  } catch(e) { status(e.message); }
+}
+
+$('ytScanBtn').onclick = async () => {
+  status('Canlı yayınlar taranıyor...');
+  try {
+    const res = await request('/command', { action: 'yt_scan_live' });
+    renderYoutubeLive(res.live || []);
+    status((res.scanned || 0) + ' kanal tarandı · ' + ((res.live || []).length) + ' canlı yayın');
+  } catch(e) { status(e.message); }
+};
+
+$('ytAddForm').onsubmit = async e => {
+  e.preventDefault();
+  const input = $('ytChannelInput').value.trim();
+  if (!input) return;
+  try {
+    const res = await request('/command', { action: 'yt_channel_add', input });
+    $('ytChannelInput').value = '';
+    renderYoutubeState(res);
+    status('Eklendi: ' + (res.added || input));
+  } catch(e) { status(e.message); }
+};
+
+$('ytCsvImportBtn').onclick = async () => {
+  const file = $('ytCsvFile').files && $('ytCsvFile').files[0];
+  if (!file) { status('Önce CSV dosyası seçin.'); return; }
+  try {
+    const content = await file.text();
+    const res = await request('/command', { action: 'yt_import_csv', content });
+    renderYoutubeState(res);
+    status((res.parsed || 0) + ' kanal okundu · ' + (res.imported || 0) + ' yeni eklendi');
+  } catch(e) { status(e.message); }
+};
+
+$('ytOAuthSaveBtn').onclick = async () => {
+  const clientId = $('ytOAuthClientId').value.trim();
+  const clientSecret = $('ytOAuthClientSecret').value.trim();
+  if (!clientId) { status('Client ID gerekli.'); return; }
+  try {
+    const res = await request('/command', { action: 'yt_oauth_config_save', clientId, clientSecret });
+    $('ytOAuthClientSecret').value = '';
+    renderYoutubeState(res);
+    status('OAuth ayarları kaydedildi.');
+  } catch(e) { status(e.message); }
+};
+
+$('ytOAuthConnectBtn').onclick = async () => {
+  if (ytOAuthPollTimer) { clearInterval(ytOAuthPollTimer); ytOAuthPollTimer = null; }
+  try {
+    const res = await request('/command', { action: 'yt_oauth_device_start' });
+    $('ytOAuthDeviceUrl').href = res.verificationUrl || 'https://www.google.com/device';
+    $('ytOAuthDeviceUrl').textContent = res.verificationUrl || 'https://www.google.com/device';
+    $('ytOAuthDeviceCode').textContent = res.userCode || '';
+    $('ytOAuthDeviceBox').hidden = false;
+    const intervalMs = Math.max(3000, (res.intervalSec || 5) * 1000);
+    ytOAuthPollTimer = setInterval(async () => {
+      try {
+        const poll = await request('/command', { action: 'yt_oauth_device_poll', deviceCode: res.deviceCode });
+        if (poll.status === 'connected') {
+          clearInterval(ytOAuthPollTimer);
+          ytOAuthPollTimer = null;
+          $('ytOAuthDeviceBox').hidden = true;
+          renderYoutubeState(poll);
+          status('Google hesabı bağlandı!');
+        } else if (poll.status && poll.status.startsWith('error:')) {
+          clearInterval(ytOAuthPollTimer);
+          ytOAuthPollTimer = null;
+          $('ytOAuthDeviceBox').hidden = true;
+          status('OAuth hata: ' + poll.status);
+        }
+      } catch(err) {
+        clearInterval(ytOAuthPollTimer);
+        ytOAuthPollTimer = null;
+      }
+    }, intervalMs);
+  } catch(e) { status(e.message); }
+};
+
+$('ytOAuthSyncBtn').onclick = async () => {
+  try {
+    const res = await request('/command', { action: 'yt_oauth_sync' });
+    renderYoutubeState(res);
+    status((res.synced || 0) + ' abonelik çekildi · ' + (res.imported || 0) + ' yeni eklendi');
+  } catch(e) { status(e.message); }
+};
+
+$('ytOAuthLogoutBtn').onclick = async () => {
+  try {
+    const res = await request('/command', { action: 'yt_oauth_logout' });
+    renderYoutubeState(res);
+    status('Google bağlantısı kesildi.');
   } catch(e) { status(e.message); }
 };
 </script></body></html>

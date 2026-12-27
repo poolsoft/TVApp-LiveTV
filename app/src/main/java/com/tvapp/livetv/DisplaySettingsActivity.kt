@@ -901,6 +901,9 @@ class DisplaySettingsActivity : TvRemoteActivity() {
         }
 
         section(R.string.application_settings)
+        action(R.string.youtube_live_title, getString(R.string.open_page)) {
+            startActivity(Intent(this, YoutubeCanliActivity::class.java))
+        }
         action(R.string.watch_stats_title, getString(R.string.open_page)) {
             startActivity(Intent(this, IzlemeIstatistikActivity::class.java))
         }

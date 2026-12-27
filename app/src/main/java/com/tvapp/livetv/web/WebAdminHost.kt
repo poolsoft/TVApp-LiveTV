@@ -37,7 +37,7 @@ object WebAdminHost {
     private val oynatmaIstekDinleyicileri = CopyOnWriteArrayList<(String) -> Unit>()
     private val pipIstekDinleyicileri = CopyOnWriteArrayList<(String) -> Unit>()
     private val kumandaIstekDinleyicileri = CopyOnWriteArrayList<(Int, Boolean) -> Unit>()
-    private val youtubePipDinleyicileri = CopyOnWriteArrayList<(String?) -> Unit>()
+    private val youtubePipDinleyicileri = CopyOnWriteArrayList<(String?, Boolean) -> Unit>()
     private var aktifActivityRef: WeakReference<Activity>? = null
     private var sonOdakliInputRef: WeakReference<EditText>? = null
     @Volatile var canliDurumSaglayici: (() -> CanliOynatmaDurumu)? = null
@@ -266,18 +266,18 @@ object WebAdminHost {
         return true
     }
 
-    fun youtubePipDinleyicisiEkle(dinleyici: (String?) -> Unit) {
+    fun youtubePipDinleyicisiEkle(dinleyici: (String?, Boolean) -> Unit) {
         youtubePipDinleyicileri.addIfAbsent(dinleyici)
     }
 
-    fun youtubePipDinleyicisiKaldir(dinleyici: (String?) -> Unit) {
+    fun youtubePipDinleyicisiKaldir(dinleyici: (String?, Boolean) -> Unit) {
         youtubePipDinleyicileri.remove(dinleyici)
     }
 
-    fun youtubePipIstegiGonder(videoId: String?): Boolean {
+    fun youtubePipIstegiGonder(videoId: String?, tamEkran: Boolean = false): Boolean {
         if (youtubePipDinleyicileri.isEmpty()) return false
         youtubePipDinleyicileri.forEach { dinleyici ->
-            runCatching { dinleyici(videoId) }
+            runCatching { dinleyici(videoId, tamEkran) }
         }
         return true
     }
