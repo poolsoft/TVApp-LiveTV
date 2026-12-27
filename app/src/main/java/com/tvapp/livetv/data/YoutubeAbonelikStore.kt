@@ -1,6 +1,7 @@
 package com.tvapp.livetv.data
 
 import android.content.Context
+import com.tvapp.livetv.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -116,9 +117,16 @@ class YoutubeAbonelikStore(context: Context) {
         editor.apply()
     }
 
-    fun oauthClientIdOku(): String = prefs.getString(KEY_OAUTH_CLIENT_ID, "").orEmpty().trim()
+    fun oauthClientIdOku(): String =
+        prefs.getString(KEY_OAUTH_CLIENT_ID, "").orEmpty().trim()
+            .ifBlank { BuildConfig.YOUTUBE_OAUTH_CLIENT_ID.trim() }
 
-    fun oauthClientSecretOku(): String = prefs.getString(KEY_OAUTH_CLIENT_SECRET, "").orEmpty().trim()
+    fun oauthClientSecretOku(): String =
+        prefs.getString(KEY_OAUTH_CLIENT_SECRET, "").orEmpty().trim()
+            .ifBlank { BuildConfig.YOUTUBE_OAUTH_CLIENT_SECRET.trim() }
+
+    fun oauthGomuluAnahtarVarMi(): Boolean =
+        BuildConfig.YOUTUBE_OAUTH_CLIENT_ID.isNotBlank()
 
     fun oauthClientIdOzet(): String {
         val id = oauthClientIdOku()

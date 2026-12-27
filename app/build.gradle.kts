@@ -24,15 +24,25 @@ val releaseStorePassword = System.getenv("TVAPP_STORE_PASSWORD")
     ?: localSigningProperties.getProperty("storePassword")
 val updateManifestUrl = System.getenv("TVAPP_UPDATE_MANIFEST_URL")
     ?: "https://github.com/poolsoft/TVApp-LiveTV/releases/latest/download/version.json"
-val tmdbApiKey = run {
+fun envDegeriOku(vararg anahtarlar: String): String {
+    for (anahtar in anahtarlar) {
+        val sistem = System.getenv(anahtar)?.trim()?.trim('"', '\'')
+        if (!sistem.isNullOrEmpty()) return sistem
+    }
     val env = rootProject.file(".env")
     if (env.exists()) {
-        val line = env.readLines().firstOrNull { it.startsWith("TMDB_API=") || it.startsWith("TMDB_API_KEY=") }
-        line?.substringAfter("=")?.trim()?.trim('"', '\'') ?: ""
-    } else {
-        ""
+        val satirlar = env.readLines()
+        for (anahtar in anahtarlar) {
+            val line = satirlar.firstOrNull { it.startsWith("$anahtar=") }
+            val deger = line?.substringAfter("=")?.trim()?.trim('"', '\'')
+            if (!deger.isNullOrEmpty()) return deger
+        }
     }
+    return ""
 }
+val tmdbApiKey = envDegeriOku("TMDB_API", "TMDB_API_KEY")
+val youtubeOAuthClientId = envDegeriOku("YOUTUBE_OAUTH_CLIENT_ID")
+val youtubeOAuthClientSecret = envDegeriOku("YOUTUBE_OAUTH_CLIENT_SECRET")
 val targetAbis = providers.gradleProperty("tvappTargetAbis").orNull
     ?.split(',')
     ?.map(String::trim)
@@ -50,6 +60,8 @@ android {
         versionCode = buildNumber
         versionName = "0.1.$buildNumber"
         buildConfigField("String", "TMDB_API_KEY", "\"$tmdbApiKey\"")
+        buildConfigField("String", "YOUTUBE_OAUTH_CLIENT_ID", "\"$youtubeOAuthClientId\"")
+        buildConfigField("String", "YOUTUBE_OAUTH_CLIENT_SECRET", "\"$youtubeOAuthClientSecret\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += targetAbis

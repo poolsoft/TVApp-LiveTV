@@ -61,6 +61,8 @@ jobs:
           TVAPP_KEY_ALIAS: ${{ secrets.TVAPP_KEY_ALIAS }}
           TVAPP_KEY_PASSWORD: ${{ secrets.TVAPP_KEY_PASSWORD }}
           TVAPP_STORE_PASSWORD: ${{ secrets.TVAPP_STORE_PASSWORD }}
+          YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
+          YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
           GRADLE_OPTS: "-Dorg.gradle.jvmargs='-Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC'"
         run: |
           chmod +x gradlew

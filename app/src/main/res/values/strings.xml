@@ -1242,4 +1242,17 @@
     <string name="web_yt_oauth_logout">Çıkış Yap</string>
     <string name="web_yt_play_fullscreen">▶ Tam Ekran</string>
     <string name="web_yt_play_pip">⧉ PiP Aç</string>
+    <string name="youtube_live_add_channel_btn">+ Kanal Ekle</string>
+    <string name="youtube_live_add_channel_title">YouTube Kanalı Ekle</string>
+    <string name="youtube_live_tab_live">Canlı Yayınlar (%1$d)</string>
+    <string name="youtube_live_tab_channels">Takip Listesi (%1$d)</string>
+    <string name="youtube_live_channels_hint_bar">OK: Canlı Kontrol / Aç · Uzun OK: Listeden Sil · Geri: Kapat</string>
+    <string name="youtube_live_channel_offline">%1$s şu an canlı yayında değil.</string>
+    <string name="youtube_live_delete_confirm">%1$s takip listesinden silinsin mi?</string>
+    <string name="youtube_live_channel_not_found">YouTube kanalı bulunamadı. @kanaladi veya UC... kimliği deneyin.</string>
+    <string name="youtube_live_channel_added">%1$s takip listesine eklendi.</string>
+    <string name="youtube_live_channel_idle_hint">OK: Kontrol et</string>
+    <string name="youtube_live_oauth_config_btn">OAuth Client ID Ayarla</string>
+    <string name="youtube_live_oauth_save_and_connect">Kaydet ve Bağlan</string>
+    <string name="youtube_live_oauth_tv_setup_hint">Google hesabını bağlamak için Google Cloud Console (TVs and Limited Input) Client ID girin. İsterseniz Google hesabı bağlamadan da + Kanal Ekle ile kullanabilirsiniz.</string>
 </resources>

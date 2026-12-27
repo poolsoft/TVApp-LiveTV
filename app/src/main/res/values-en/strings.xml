@@ -1242,4 +1242,17 @@
     <string name="web_yt_oauth_logout">Sign Out</string>
     <string name="web_yt_play_fullscreen">▶ Fullscreen</string>
     <string name="web_yt_play_pip">⧉ Open PiP</string>
+    <string name="youtube_live_add_channel_btn">+ Add Channel</string>
+    <string name="youtube_live_add_channel_title">Add YouTube Channel</string>
+    <string name="youtube_live_tab_live">Live Streams (%1$d)</string>
+    <string name="youtube_live_tab_channels">Followed (%1$d)</string>
+    <string name="youtube_live_channels_hint_bar">OK: Check / Open Live · Long OK: Remove · Back: Close</string>
+    <string name="youtube_live_channel_offline">%1$s is not currently live.</string>
+    <string name="youtube_live_delete_confirm">Remove %1$s from followed channels?</string>
+    <string name="youtube_live_channel_not_found">YouTube channel not found. Try @handle or UC... ID.</string>
+    <string name="youtube_live_channel_added">%1$s added to followed channels.</string>
+    <string name="youtube_live_channel_idle_hint">OK: Check live</string>
+    <string name="youtube_live_oauth_config_btn">Configure OAuth Client ID</string>
+    <string name="youtube_live_oauth_save_and_connect">Save &amp; Connect</string>
+    <string name="youtube_live_oauth_tv_setup_hint">Enter a Google Cloud Console (TVs and Limited Input) Client ID to connect your Google account. Or use + Add Channel without signing in.</string>
 </resources>
