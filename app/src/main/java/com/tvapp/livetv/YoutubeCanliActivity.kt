@@ -3,11 +3,14 @@ package com.tvapp.livetv
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -17,6 +20,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import coil.load
+import coil.transform.CircleCropTransformation
+import coil.transform.RoundedCornersTransformation
 import com.tvapp.livetv.data.TokenSorguSonucu
 import com.tvapp.livetv.data.YoutubeAbonelikStore
 import com.tvapp.livetv.data.YoutubeCanliTarayici
@@ -33,17 +39,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Takip edilen YouTube kanallarini ve aktif canli yayinlari tamamen TV uzerinden yonetir.
+ * Sol sutunda abonelikler, sag sutunda canli yayinlar olacak sekilde kota dostu ve gorselli TV ekrani.
  */
 class YoutubeCanliActivity : AppCompatActivity() {
 
-    private enum class Sekme { CANLI, TAKIP }
-
     private lateinit var binding: ActivityYoutubeLiveBinding
     private lateinit var store: YoutubeAbonelikStore
+    private lateinit var abonelikAdapter: AbonelikAdapter
     private lateinit var canliAdapter: CanliYayinAdapter
-    private lateinit var takipAdapter: TakipKanalAdapter
-    private var aktifSekme = Sekme.CANLI
     private var sonKanallar: List<YoutubeTakipKanali> = emptyList()
     private var sonCanlilar: List<YoutubeCanliYayin> = emptyList()
     private var taramaJob: Job? = null
@@ -55,26 +58,29 @@ class YoutubeCanliActivity : AppCompatActivity() {
         setContentView(binding.root)
         store = YoutubeAbonelikStore(this)
 
+        abonelikAdapter = AbonelikAdapter(
+            onSec = { kanal -> tekKanalCanliKontrolEtVeAc(kanal) },
+            onUzunBas = { kanal -> kanalBaglamMenusuAc(kanal) },
+            onOdak = { binding.ytHintBar.text = getString(R.string.youtube_live_left_hint_bar) },
+        )
         canliAdapter = CanliYayinAdapter(
             onTamEkran = { yayin -> yayiniAc(yayin.videoId, tamEkran = true) },
             onPip = { yayin -> yayiniAc(yayin.videoId, tamEkran = false) },
+            onOdak = { binding.ytHintBar.text = getString(R.string.youtube_live_right_hint_bar) },
         )
-        takipAdapter = TakipKanalAdapter(
-            onSec = { kanal -> tekKanalCanliKontrolEtVeAc(kanal) },
-            onSil = { kanal -> kanalSilOnayiAc(kanal) },
-        )
+
+        binding.ytChannelsRecycler.layoutManager = LinearLayoutManager(this)
+        binding.ytChannelsRecycler.adapter = abonelikAdapter
         binding.ytLiveRecycler.layoutManager = LinearLayoutManager(this)
         binding.ytLiveRecycler.adapter = canliAdapter
 
         binding.ytCloseButton.setOnClickListener { finish() }
-        binding.ytRefreshButton.setOnClickListener { canlilariTara() }
+        binding.ytRefreshButton.setOnClickListener { akilliTaramaBaslat(zorlaYenile = true, tumunuTara = false) }
+        binding.ytScanAllButton.setOnClickListener { akilliTaramaBaslat(zorlaYenile = true, tumunuTara = true) }
         binding.ytAddButton.setOnClickListener { kanalEkleDialoguAc() }
         binding.ytGoogleButton.setOnClickListener { googleMenusuAc() }
-        binding.ytTabLive.setOnClickListener { sekmeDegistir(Sekme.CANLI) }
-        binding.ytTabChannels.setOnClickListener { sekmeDegistir(Sekme.TAKIP) }
 
-        sekmeGorunumunuGuncelle()
-        canlilariTara()
+        ekraniIlklendir()
     }
 
     override fun onResume() {
@@ -93,108 +99,107 @@ class YoutubeCanliActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun yayiniAc(videoId: String, tamEkran: Boolean) {
-        val iletildi = WebAdminHost.youtubePipIstegiGonder(videoId, tamEkran = tamEkran)
-        if (!iletildi) {
-            Toast.makeText(this, R.string.youtube_live_player_not_ready, Toast.LENGTH_SHORT).show()
-            return
-        }
-        finish()
-    }
-
-    private fun sekmeDegistir(yeniSekme: Sekme) {
-        if (aktifSekme == yeniSekme) return
-        aktifSekme = yeniSekme
-        sekmeGorunumunuGuncelle()
-    }
-
-    private fun sekmeGorunumunuGuncelle() {
-        val accent = ContextCompat.getColor(this, R.color.accent)
-        val normal = ContextCompat.getColor(this, R.color.text_primary)
-        binding.ytTabLive.text = getString(R.string.youtube_live_tab_live, sonCanlilar.size)
-        binding.ytTabChannels.text = getString(R.string.youtube_live_tab_channels, sonKanallar.size)
-
-        if (aktifSekme == Sekme.CANLI) {
-            binding.ytTabLive.setTextColor(accent)
-            binding.ytTabLive.setTypeface(null, Typeface.BOLD)
-            binding.ytTabChannels.setTextColor(normal)
-            binding.ytTabChannels.setTypeface(null, Typeface.NORMAL)
-            binding.ytHintBar.text = getString(R.string.youtube_live_hint_bar)
-            binding.ytLiveRecycler.adapter = canliAdapter
-            canliAdapter.submitList(sonCanlilar)
-            bosDurumGuncelle()
+    private fun ekraniIlklendir() {
+        sonKanallar = store.kanallariOku()
+        if (YoutubeCanliTarayici.onbellekGecerliMi()) {
+            sonCanlilar = YoutubeCanliTarayici.onbellekYayinlariOku()
+            listeleriGuncelle()
+            binding.ytLiveSubtitle.text = getString(
+                R.string.youtube_live_cached_badge,
+                sonKanallar.size,
+                sonCanlilar.size,
+            )
+            ilkOdagiVer()
         } else {
-            binding.ytTabChannels.setTextColor(accent)
-            binding.ytTabChannels.setTypeface(null, Typeface.BOLD)
-            binding.ytTabLive.setTextColor(normal)
-            binding.ytTabLive.setTypeface(null, Typeface.NORMAL)
-            binding.ytHintBar.text = getString(R.string.youtube_live_channels_hint_bar)
-            binding.ytLiveRecycler.adapter = takipAdapter
-            val canliKanalIdleri = sonCanlilar.map { it.kanalId }.toSet()
-            takipAdapter.submitList(sonKanallar, canliKanalIdleri)
-            bosDurumGuncelle()
+            sonCanlilar = emptyList()
+            listeleriGuncelle()
+            akilliTaramaBaslat(zorlaYenile = false, tumunuTara = false)
         }
     }
 
-    private fun bosDurumGuncelle() {
+    private fun listeleriGuncelle() {
+        val canliMap = sonCanlilar.associateBy { it.kanalId }
+        val kanalLogolari = sonKanallar.associate { it.kanalId to it.logoUrl }
+        val siraliKanallar = sonKanallar.sortedWith(
+            compareByDescending<YoutubeTakipKanali> { canliMap.containsKey(it.kanalId) }
+                .thenByDescending { it.favori }
+                .thenBy { it.ad.lowercase() },
+        )
+
+        binding.ytLeftHeader.text = getString(R.string.youtube_live_left_header, sonKanallar.size)
+        binding.ytRightHeader.text = getString(R.string.youtube_live_right_header, sonCanlilar.size)
+
+        abonelikAdapter.submitList(siraliKanallar, canliMap.keys)
+        canliAdapter.submitList(sonCanlilar, kanalLogolari)
+
+        binding.ytLeftEmpty.visibility = if (sonKanallar.isEmpty()) View.VISIBLE else View.GONE
         if (binding.ytLoadingBar.visibility == View.VISIBLE) {
             binding.ytEmptyText.visibility = View.GONE
-            return
-        }
-        if (aktifSekme == Sekme.CANLI) {
-            if (sonKanallar.isEmpty()) {
-                binding.ytEmptyText.visibility = View.VISIBLE
-                binding.ytEmptyText.text = getString(R.string.youtube_live_empty_channels)
-            } else if (sonCanlilar.isEmpty()) {
-                binding.ytEmptyText.visibility = View.VISIBLE
-                binding.ytEmptyText.text = getString(R.string.youtube_live_none_active, sonKanallar.size)
+        } else if (sonCanlilar.isEmpty()) {
+            binding.ytEmptyText.visibility = View.VISIBLE
+            binding.ytEmptyText.text = if (sonKanallar.isEmpty()) {
+                getString(R.string.youtube_live_empty_channels)
             } else {
-                binding.ytEmptyText.visibility = View.GONE
+                getString(R.string.youtube_live_smart_scan_info, sonKanallar.size)
             }
         } else {
-            if (sonKanallar.isEmpty()) {
-                binding.ytEmptyText.visibility = View.VISIBLE
-                binding.ytEmptyText.text = getString(R.string.youtube_live_empty_channels)
-            } else {
-                binding.ytEmptyText.visibility = View.GONE
-            }
+            binding.ytEmptyText.visibility = View.GONE
         }
     }
 
-    private fun canlilariTara() {
+    private fun ilkOdagiVer() {
+        if (sonCanlilar.isNotEmpty()) {
+            binding.ytLiveRecycler.post {
+                binding.ytLiveRecycler.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+            }
+        } else if (sonKanallar.isNotEmpty()) {
+            binding.ytChannelsRecycler.post {
+                binding.ytChannelsRecycler.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+            }
+        } else {
+            binding.ytAddButton.requestFocus()
+        }
+    }
+
+    private fun akilliTaramaBaslat(zorlaYenile: Boolean, tumunuTara: Boolean) {
         taramaJob?.cancel()
         sonKanallar = store.kanallariOku()
-        binding.ytLiveSubtitle.text = getString(R.string.youtube_live_scanning, sonKanallar.size)
         if (sonKanallar.isEmpty()) {
             sonCanlilar = emptyList()
             binding.ytLoadingBar.visibility = View.GONE
-            sekmeGorunumunuGuncelle()
+            binding.ytLiveSubtitle.text = getString(R.string.youtube_live_subtitle, 0, 0)
+            listeleriGuncelle()
             binding.ytAddButton.requestFocus()
             return
         }
 
+        val hedefKanallar = if (tumunuTara) {
+            sonKanallar
+        } else {
+            YoutubeCanliTarayici.akilliTaramaListesiSec(sonKanallar)
+        }
+        binding.ytLiveSubtitle.text = getString(R.string.youtube_live_scanning, hedefKanallar.size)
         binding.ytLoadingBar.visibility = View.VISIBLE
-        binding.ytEmptyText.visibility = View.GONE
+        listeleriGuncelle()
+
         taramaJob = lifecycleScope.launch {
             val canlilar = withContext(Dispatchers.IO) {
-                YoutubeCanliTarayici.topluCanliTara(sonKanallar)
+                YoutubeCanliTarayici.topluCanliTara(hedefKanallar)
             }
             if (isFinishing || isDestroyed) return@launch
-            sonCanlilar = canlilar
+            YoutubeCanliTarayici.onbellekGuncelle(
+                yayinlar = canlilar,
+                tamDegistir = tumunuTara || zorlaYenile,
+            )
+            sonCanlilar = YoutubeCanliTarayici.onbellekYayinlariOku()
             binding.ytLoadingBar.visibility = View.GONE
             binding.ytLiveSubtitle.text = getString(
                 R.string.youtube_live_subtitle,
-                sonKanallar.size,
-                canlilar.size,
+                hedefKanallar.size,
+                sonCanlilar.size,
             )
-            sekmeGorunumunuGuncelle()
-            if (aktifSekme == Sekme.CANLI && canlilar.isEmpty()) {
-                binding.ytRefreshButton.requestFocus()
-            } else {
-                binding.ytLiveRecycler.post {
-                    binding.ytLiveRecycler.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
-                }
-            }
+            listeleriGuncelle()
+            ilkOdagiVer()
         }
     }
 
@@ -211,6 +216,9 @@ class YoutubeCanliActivity : AppCompatActivity() {
             }
             if (isFinishing || isDestroyed) return@launch
             binding.ytLoadingBar.visibility = View.GONE
+            YoutubeCanliTarayici.onbellekTekKanalGuncelle(kanal.kanalId, yayin)
+            sonCanlilar = YoutubeCanliTarayici.onbellekYayinlariOku()
+            listeleriGuncelle()
             if (yayin != null) {
                 yayiniAc(yayin.videoId, tamEkran = true)
             } else {
@@ -223,18 +231,56 @@ class YoutubeCanliActivity : AppCompatActivity() {
         }
     }
 
+    private fun kanalBaglamMenusuAc(kanal: YoutubeTakipKanali) {
+        val favEtiket = if (kanal.favori) {
+            getString(R.string.youtube_live_fav_remove)
+        } else {
+            getString(R.string.youtube_live_fav_add)
+        }
+        val secenekler = arrayOf(
+            favEtiket,
+            getString(R.string.youtube_live_check_now),
+            getString(R.string.delete),
+        )
+        AlertDialog.Builder(this, R.style.Theme_TVApp_Dialog)
+            .setTitle(kanal.ad)
+            .setItems(secenekler) { _, secim ->
+                when (secim) {
+                    0 -> {
+                        store.favoriDegistir(kanal.kanalId)
+                        sonKanallar = store.kanallariOku()
+                        listeleriGuncelle()
+                    }
+                    1 -> tekKanalCanliKontrolEtVeAc(kanal)
+                    2 -> kanalSilOnayiAc(kanal)
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
     private fun kanalSilOnayiAc(kanal: YoutubeTakipKanali) {
         AlertDialog.Builder(this, R.style.Theme_TVApp_Dialog)
             .setTitle(R.string.delete)
             .setMessage(getString(R.string.youtube_live_delete_confirm, kanal.ad))
             .setPositiveButton(R.string.delete) { _, _ ->
                 store.kanalSil(kanal.kanalId)
+                YoutubeCanliTarayici.onbellekTekKanalGuncelle(kanal.kanalId, null)
                 sonKanallar = store.kanallariOku()
-                sonCanlilar = sonCanlilar.filterNot { it.kanalId == kanal.kanalId }
-                sekmeGorunumunuGuncelle()
+                sonCanlilar = YoutubeCanliTarayici.onbellekYayinlariOku()
+                listeleriGuncelle()
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
+    }
+
+    private fun yayiniAc(videoId: String, tamEkran: Boolean) {
+        val iletildi = WebAdminHost.youtubePipIstegiGonder(videoId, tamEkran = tamEkran)
+        if (!iletildi) {
+            Toast.makeText(this, R.string.youtube_live_player_not_ready, Toast.LENGTH_SHORT).show()
+            return
+        }
+        finish()
     }
 
     private fun kanalEkleDialoguAc() {
@@ -280,13 +326,13 @@ class YoutubeCanliActivity : AppCompatActivity() {
                         ).show()
                         return@launch
                     }
-                    store.kanalEkle(cozulmus)
+                    store.kanalEkle(cozulmus.copy(favori = true))
                     Toast.makeText(
                         this@YoutubeCanliActivity,
                         getString(R.string.youtube_live_channel_added, cozulmus.ad),
                         Toast.LENGTH_SHORT,
                     ).show()
-                    canlilariTara()
+                    akilliTaramaBaslat(zorlaYenile = true, tumunuTara = false)
                 }
             }
         }
@@ -466,7 +512,7 @@ class YoutubeCanliActivity : AppCompatActivity() {
                     getString(R.string.youtube_live_oauth_synced, toplam, eklenen),
                     Toast.LENGTH_SHORT,
                 ).show()
-                canlilariTara()
+                akilliTaramaBaslat(zorlaYenile = true, tumunuTara = false)
             }.onFailure { hata ->
                 Toast.makeText(
                     this@YoutubeCanliActivity,
@@ -477,126 +523,11 @@ class YoutubeCanliActivity : AppCompatActivity() {
         }
     }
 
-    private class CanliYayinAdapter(
-        private val onTamEkran: (YoutubeCanliYayin) -> Unit,
-        private val onPip: (YoutubeCanliYayin) -> Unit,
-    ) : RecyclerView.Adapter<CanliYayinAdapter.YayinViewHolder>() {
-
-        private var ogeler: List<YoutubeCanliYayin> = emptyList()
-
-        fun submitList(yeniListe: List<YoutubeCanliYayin>) {
-            ogeler = yeniListe
-            notifyDataSetChanged()
-        }
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): YayinViewHolder {
-            val context = parent.context
-            val density = context.resources.displayMetrics.density
-            val satir = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                isFocusable = true
-                isFocusableInTouchMode = false
-                background = ContextCompat.getDrawable(context, R.drawable.bg_channel)
-                val padH = (16 * density).toInt()
-                val padV = (12 * density).toInt()
-                setPadding(padH, padV, padH, padV)
-                layoutParams = RecyclerView.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply {
-                    bottomMargin = (8 * density).toInt()
-                }
-            }
-            return YayinViewHolder(satir)
-        }
-
-        override fun onBindViewHolder(holder: YayinViewHolder, position: Int) {
-            holder.bagla(ogeler[position], onTamEkran, onPip)
-        }
-
-        override fun getItemCount(): Int = ogeler.size
-
-        class YayinViewHolder(private val kok: LinearLayout) : RecyclerView.ViewHolder(kok) {
-            private val rozetView: TextView
-            private val kanalView: TextView
-            private val baslikView: TextView
-            private val ipucuView: TextView
-
-            init {
-                val context = kok.context
-                val density = context.resources.displayMetrics.density
-                rozetView = TextView(context).apply {
-                    text = context.getString(R.string.youtube_live_badge)
-                    setTextColor(0xFFFF5252.toInt())
-                    textSize = 12f
-                    setTypeface(null, Typeface.BOLD)
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                    ).apply { marginEnd = (14 * density).toInt() }
-                }
-                val metinKutu = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                }
-                kanalView = TextView(context).apply {
-                    setTextColor(ContextCompat.getColor(context, R.color.text_primary))
-                    textSize = 16f
-                    setTypeface(null, Typeface.BOLD)
-                    maxLines = 1
-                }
-                baslikView = TextView(context).apply {
-                    setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
-                    textSize = 13f
-                    maxLines = 2
-                }
-                metinKutu.addView(kanalView)
-                metinKutu.addView(baslikView)
-
-                ipucuView = TextView(context).apply {
-                    text = context.getString(R.string.youtube_live_row_action_hint)
-                    setTextColor(ContextCompat.getColor(context, R.color.accent))
-                    textSize = 12f
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                    ).apply { marginStart = (14 * density).toInt() }
-                }
-
-                kok.addView(rozetView)
-                kok.addView(metinKutu)
-                kok.addView(ipucuView)
-            }
-
-            fun bagla(
-                yayin: YoutubeCanliYayin,
-                onTamEkran: (YoutubeCanliYayin) -> Unit,
-                onPip: (YoutubeCanliYayin) -> Unit,
-            ) {
-                kanalView.text = yayin.kanalAdi
-                baslikView.text = yayin.yayinBasligi
-                kok.setOnClickListener { onTamEkran(yayin) }
-                kok.setOnLongClickListener {
-                    onPip(yayin)
-                    true
-                }
-                kok.setOnKeyListener { _, keyCode, event ->
-                    if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_PROG_GREEN) {
-                        onPip(yayin)
-                        true
-                    } else {
-                        false
-                    }
-                }
-            }
-        }
-    }
-
-    private class TakipKanalAdapter(
+    private class AbonelikAdapter(
         private val onSec: (YoutubeTakipKanali) -> Unit,
-        private val onSil: (YoutubeTakipKanali) -> Unit,
-    ) : RecyclerView.Adapter<TakipKanalAdapter.KanalViewHolder>() {
+        private val onUzunBas: (YoutubeTakipKanali) -> Unit,
+        private val onOdak: () -> Unit,
+    ) : RecyclerView.Adapter<AbonelikAdapter.KanalViewHolder>() {
 
         private var ogeler: List<YoutubeTakipKanali> = emptyList()
         private var canliIdler: Set<String> = emptySet()
@@ -616,14 +547,14 @@ class YoutubeCanliActivity : AppCompatActivity() {
                 isFocusable = true
                 isFocusableInTouchMode = false
                 background = ContextCompat.getDrawable(context, R.drawable.bg_channel)
-                val padH = (16 * density).toInt()
-                val padV = (12 * density).toInt()
+                val padH = (12 * density).toInt()
+                val padV = (9 * density).toInt()
                 setPadding(padH, padV, padH, padV)
                 layoutParams = RecyclerView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                 ).apply {
-                    bottomMargin = (8 * density).toInt()
+                    bottomMargin = (6 * density).toInt()
                 }
             }
             return KanalViewHolder(satir)
@@ -631,70 +562,288 @@ class YoutubeCanliActivity : AppCompatActivity() {
 
         override fun onBindViewHolder(holder: KanalViewHolder, position: Int) {
             val kanal = ogeler[position]
-            holder.bagla(kanal, canliIdler.contains(kanal.kanalId), onSec, onSil)
+            holder.bagla(kanal, canliIdler.contains(kanal.kanalId), onSec, onUzunBas, onOdak)
         }
 
         override fun getItemCount(): Int = ogeler.size
 
         class KanalViewHolder(private val kok: LinearLayout) : RecyclerView.ViewHolder(kok) {
+            private val avatarView: ImageView
             private val adView: TextView
             private val altView: TextView
-            private val durumView: TextView
+            private val rozetView: TextView
 
             init {
                 val context = kok.context
                 val density = context.resources.displayMetrics.density
+                val avatarSize = (36 * density).toInt()
+                avatarView = ImageView(context).apply {
+                    layoutParams = LinearLayout.LayoutParams(avatarSize, avatarSize).apply {
+                        marginEnd = (10 * density).toInt()
+                    }
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                }
+
                 val metinKutu = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 }
                 adView = TextView(context).apply {
                     setTextColor(ContextCompat.getColor(context, R.color.text_primary))
-                    textSize = 16f
+                    textSize = 14f
                     setTypeface(null, Typeface.BOLD)
                     maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
                 }
                 altView = TextView(context).apply {
                     setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
-                    textSize = 12f
+                    textSize = 11f
                     maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
                 }
                 metinKutu.addView(adView)
                 metinKutu.addView(altView)
 
-                durumView = TextView(context).apply {
-                    textSize = 12f
+                rozetView = TextView(context).apply {
+                    textSize = 14f
                     setTypeface(null, Typeface.BOLD)
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT,
-                    ).apply { marginStart = (14 * density).toInt() }
+                    ).apply { marginStart = (8 * density).toInt() }
                 }
 
+                kok.addView(avatarView)
                 kok.addView(metinKutu)
-                kok.addView(durumView)
+                kok.addView(rozetView)
             }
 
             fun bagla(
                 kanal: YoutubeTakipKanali,
                 canliMi: Boolean,
                 onSec: (YoutubeTakipKanali) -> Unit,
-                onSil: (YoutubeTakipKanali) -> Unit,
+                onUzunBas: (YoutubeTakipKanali) -> Unit,
+                onOdak: () -> Unit,
             ) {
-                val context = kok.context
-                adView.text = kanal.ad
-                altView.text = if (kanal.handle.isNotBlank()) "${kanal.handle} · ${kanal.kanalId}" else kanal.kanalId
-                if (canliMi) {
-                    durumView.text = context.getString(R.string.youtube_live_badge)
-                    durumView.setTextColor(0xFFFF5252.toInt())
-                } else {
-                    durumView.text = context.getString(R.string.youtube_live_channel_idle_hint)
-                    durumView.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+                avatarView.load(kanal.logoUrl.ifBlank { null }) {
+                    crossfade(true)
+                    transformations(CircleCropTransformation())
+                    placeholder(R.drawable.ic_live)
+                    error(R.drawable.ic_live)
                 }
+                adView.text = kanal.ad
+                altView.text = when {
+                    canliMi -> kok.context.getString(R.string.youtube_live_badge)
+                    kanal.handle.isNotBlank() -> kanal.handle
+                    else -> kanal.kanalId
+                }
+                altView.setTextColor(
+                    if (canliMi) 0xFFFF5252.toInt()
+                    else ContextCompat.getColor(kok.context, R.color.text_secondary),
+                )
+
+                val simgeler = buildString {
+                    if (kanal.favori) append("★")
+                    if (canliMi) {
+                        if (isNotEmpty()) append(" ")
+                        append("●")
+                    }
+                }
+                rozetView.text = simgeler
+                rozetView.setTextColor(if (canliMi) 0xFFFF5252.toInt() else 0xFFFFD54F.toInt())
+
                 kok.setOnClickListener { onSec(kanal) }
                 kok.setOnLongClickListener {
-                    onSil(kanal)
+                    onUzunBas(kanal)
                     true
+                }
+                kok.setOnFocusChangeListener { _, hasFocus ->
+                    if (hasFocus) onOdak()
+                }
+            }
+        }
+    }
+
+    private class CanliYayinAdapter(
+        private val onTamEkran: (YoutubeCanliYayin) -> Unit,
+        private val onPip: (YoutubeCanliYayin) -> Unit,
+        private val onOdak: () -> Unit,
+    ) : RecyclerView.Adapter<CanliYayinAdapter.YayinViewHolder>() {
+
+        private var ogeler: List<YoutubeCanliYayin> = emptyList()
+        private var kanalLogolari: Map<String, String> = emptyMap()
+
+        fun submitList(yeniListe: List<YoutubeCanliYayin>, logolar: Map<String, String>) {
+            ogeler = yeniListe
+            kanalLogolari = logolar
+            notifyDataSetChanged()
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): YayinViewHolder {
+            val context = parent.context
+            val density = context.resources.displayMetrics.density
+            val kart = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isFocusable = true
+                isFocusableInTouchMode = false
+                background = ContextCompat.getDrawable(context, R.drawable.bg_hub_card)
+                val pad = (10 * density).toInt()
+                setPadding(pad, pad, pad, pad)
+                layoutParams = RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    bottomMargin = (8 * density).toInt()
+                }
+            }
+            return YayinViewHolder(kart)
+        }
+
+        override fun onBindViewHolder(holder: YayinViewHolder, position: Int) {
+            val yayin = ogeler[position]
+            holder.bagla(yayin, kanalLogolari[yayin.kanalId].orEmpty(), onTamEkran, onPip, onOdak)
+        }
+
+        override fun getItemCount(): Int = ogeler.size
+
+        class YayinViewHolder(private val kok: LinearLayout) : RecyclerView.ViewHolder(kok) {
+            private val thumbView: ImageView
+            private val baslikView: TextView
+            private val avatarView: ImageView
+            private val kanalView: TextView
+
+            init {
+                val context = kok.context
+                val density = context.resources.displayMetrics.density
+                val thumbW = (168 * density).toInt()
+                val thumbH = (94 * density).toInt()
+
+                val thumbKutu = FrameLayout(context).apply {
+                    layoutParams = LinearLayout.LayoutParams(thumbW, thumbH)
+                }
+                thumbView = ImageView(context).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                    )
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                }
+                val canliRozet = TextView(context).apply {
+                    text = context.getString(R.string.youtube_live_badge)
+                    setTextColor(0xFFFFFFFF.toInt())
+                    textSize = 10f
+                    setTypeface(null, Typeface.BOLD)
+                    background = ContextCompat.getDrawable(context, R.drawable.bg_guide_live_badge)
+                    val px = (6 * density).toInt()
+                    val py = (2 * density).toInt()
+                    setPadding(px, py, px, py)
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                        Gravity.TOP or Gravity.START,
+                    ).apply {
+                        val m = (6 * density).toInt()
+                        setMargins(m, m, m, m)
+                    }
+                }
+                thumbKutu.addView(thumbView)
+                thumbKutu.addView(canliRozet)
+
+                val sagKutu = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginStart = (14 * density).toInt()
+                    }
+                }
+                baslikView = TextView(context).apply {
+                    setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+                    textSize = 15f
+                    setTypeface(null, Typeface.BOLD)
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+
+                val kanalSatir = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply { topMargin = (6 * density).toInt() }
+                }
+                val miniAvatarSize = (20 * density).toInt()
+                avatarView = ImageView(context).apply {
+                    layoutParams = LinearLayout.LayoutParams(miniAvatarSize, miniAvatarSize).apply {
+                        marginEnd = (6 * density).toInt()
+                    }
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                }
+                kanalView = TextView(context).apply {
+                    setTextColor(ContextCompat.getColor(context, R.color.accent))
+                    textSize = 13f
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+                kanalSatir.addView(avatarView)
+                kanalSatir.addView(kanalView)
+
+                val aksiyonIpucu = TextView(context).apply {
+                    text = context.getString(R.string.youtube_live_row_action_hint)
+                    setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+                    textSize = 11f
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply { topMargin = (6 * density).toInt() }
+                }
+
+                sagKutu.addView(baslikView)
+                sagKutu.addView(kanalSatir)
+                sagKutu.addView(aksiyonIpucu)
+
+                kok.addView(thumbKutu)
+                kok.addView(sagKutu)
+            }
+
+            fun bagla(
+                yayin: YoutubeCanliYayin,
+                logoUrl: String,
+                onTamEkran: (YoutubeCanliYayin) -> Unit,
+                onPip: (YoutubeCanliYayin) -> Unit,
+                onOdak: () -> Unit,
+            ) {
+                val radius = 10f * kok.resources.displayMetrics.density
+                thumbView.load(yayin.kucukResimUrl) {
+                    crossfade(true)
+                    transformations(RoundedCornersTransformation(radius))
+                    placeholder(R.drawable.ic_tv)
+                    error(R.drawable.ic_tv)
+                }
+                avatarView.load(logoUrl.ifBlank { null }) {
+                    crossfade(true)
+                    transformations(CircleCropTransformation())
+                    placeholder(R.drawable.ic_live)
+                    error(R.drawable.ic_live)
+                }
+                baslikView.text = yayin.yayinBasligi
+                kanalView.text = yayin.kanalAdi
+
+                kok.setOnClickListener { onTamEkran(yayin) }
+                kok.setOnLongClickListener {
+                    onPip(yayin)
+                    true
+                }
+                kok.setOnKeyListener { _, keyCode, event ->
+                    if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_PROG_GREEN) {
+                        onPip(yayin)
+                        true
+                    } else {
+                        false
+                    }
+                }
+                kok.setOnFocusChangeListener { _, hasFocus ->
+                    if (hasFocus) onOdak()
                 }
             }
         }

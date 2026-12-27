@@ -1257,4 +1257,14 @@
     <string name="youtube_live_oauth_config_btn">Configure OAuth Client ID</string>
     <string name="youtube_live_oauth_save_and_connect">Save &amp; Connect</string>
     <string name="youtube_live_oauth_tv_setup_hint">Enter a Google Cloud Console (TVs and Limited Input) Client ID to connect your Google account. Or use + Add Channel without signing in.</string>
+    <string name="youtube_live_scan_all">Scan All</string>
+    <string name="youtube_live_left_header">Subscriptions (%1$d)</string>
+    <string name="youtube_live_right_header">Live Streams (%1$d)</string>
+    <string name="youtube_live_left_hint_bar">OK: Check / Open Live · Long OK: ★ Favorite / Remove · Right: Live Streams</string>
+    <string name="youtube_live_right_hint_bar">OK: Fullscreen · Long OK / Green: PiP · Left: Subscriptions · Back: Close</string>
+    <string name="youtube_live_fav_add">★ Add to Favorites (Auto-Scan)</string>
+    <string name="youtube_live_fav_remove">★ Remove from Favorites</string>
+    <string name="youtube_live_check_now">Check Live Now</string>
+    <string name="youtube_live_cached_badge">%1$d subscriptions · %2$d live (cached)</string>
+    <string name="youtube_live_smart_scan_info">%1$d subscriptions ready. Press OK on any channel on the left to check it, or choose Scan All above.</string>
 </resources>

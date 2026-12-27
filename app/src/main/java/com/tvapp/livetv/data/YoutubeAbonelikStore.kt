@@ -10,6 +10,7 @@ data class YoutubeTakipKanali(
     val ad: String,
     val handle: String = "",
     val logoUrl: String = "",
+    val favori: Boolean = false,
 )
 
 /**
@@ -36,6 +37,7 @@ class YoutubeAbonelikStore(context: Context) {
                             ad = obj.optString("ad").ifBlank { id },
                             handle = obj.optString("handle"),
                             logoUrl = obj.optString("logoUrl"),
+                            favori = obj.optBoolean("favori", false),
                         ),
                     )
                 }
@@ -103,6 +105,17 @@ class YoutubeAbonelikStore(context: Context) {
         if (kalan.size == mevcut.size) return false
         kanallariKaydet(kalan)
         return true
+    }
+
+    fun favoriDegistir(kanalId: String): Boolean {
+        val id = kanalId.trim()
+        val mevcut = kanallariOku().toMutableList()
+        val index = mevcut.indexOfFirst { it.kanalId == id }
+        if (index < 0) return false
+        val yeniDurum = !mevcut[index].favori
+        mevcut[index] = mevcut[index].copy(favori = yeniDurum)
+        kanallariKaydet(mevcut)
+        return yeniDurum
     }
 
     fun kanallariTemizle() {
@@ -187,7 +200,8 @@ class YoutubeAbonelikStore(context: Context) {
                     .put("kanalId", kanal.kanalId)
                     .put("ad", kanal.ad)
                     .put("handle", kanal.handle)
-                    .put("logoUrl", kanal.logoUrl),
+                    .put("logoUrl", kanal.logoUrl)
+                    .put("favori", kanal.favori),
             )
         }
         prefs.edit().putString(KEY_KANALLAR, dizi.toString()).apply()

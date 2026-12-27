@@ -83,4 +83,37 @@ class YoutubeCanliTarayiciTest {
         val html = YoutubeAdresCozumleyici.embedHtmlUret("dQw4w9WgXcQ", sessizBasla = false)
         assertTrue(html.contains("mute=0"))
     }
+
+    @Test
+    fun `akilliTaramaListesiSec favori varsa sadece favorileri yoksa ilk 25 kanali secer`() {
+        val kanallar = (1..30).map { i ->
+            YoutubeTakipKanali(
+                kanalId = "UC12345678901234567890%02d".format(i),
+                ad = "Kanal $i",
+                favori = (i == 5 || i == 28),
+            )
+        }
+        val favoriliSecim = YoutubeCanliTarayici.akilliTaramaListesiSec(kanallar)
+        assertEquals(2, favoriliSecim.size)
+        assertEquals("Kanal 5", favoriliSecim[0].ad)
+        assertEquals("Kanal 28", favoriliSecim[1].ad)
+
+        val favorisiz = kanallar.map { it.copy(favori = false) }
+        val ilk25 = YoutubeCanliTarayici.akilliTaramaListesiSec(favorisiz)
+        assertEquals(25, ilk25.size)
+    }
+
+    @Test
+    fun `onbellek guncelleme ve tek kanal temizleme dogru calisir`() {
+        YoutubeCanliTarayici.onbellekTemizle()
+        val y1 = YoutubeCanliYayin("UC1", "Kanal 1", "vid11111111", "Baslik 1", "https://i.ytimg.com/vi/vid11111111/hqdefault.jpg")
+        YoutubeCanliTarayici.onbellekGuncelle(listOf(y1), tamDegistir = true, simdiMs = 1_000L)
+
+        assertTrue(YoutubeCanliTarayici.onbellekGecerliMi(simdiMs = 60_000L))
+        assertEquals(1, YoutubeCanliTarayici.onbellekYayinlariOku().size)
+
+        YoutubeCanliTarayici.onbellekTekKanalGuncelle("UC1", null, simdiMs = 60_000L)
+        assertEquals(0, YoutubeCanliTarayici.onbellekYayinlariOku().size)
+        YoutubeCanliTarayici.onbellekTemizle()
+    }
 }

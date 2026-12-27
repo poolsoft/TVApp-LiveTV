@@ -26,8 +26,63 @@ object YoutubeCanliTarayici {
 
     private const val BAGLANTI_ZAMAN_ASIMI_MS = 6_000
     private const val OKUMA_ZAMAN_ASIMI_MS = 7_000
+    private const val ONBELLEK_SURESI_MS = 5 * 60 * 1000L
     private const val MASAUSTU_UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
+    @Volatile
+    private var onbellekYayinlar: LinkedHashMap<String, YoutubeCanliYayin> = LinkedHashMap()
+
+    @Volatile
+    private var sonTaramaMs: Long = 0L
+
+    fun onbellekGecerliMi(simdiMs: Long = System.currentTimeMillis()): Boolean =
+        sonTaramaMs > 0L && (simdiMs - sonTaramaMs) < ONBELLEK_SURESI_MS
+
+    fun onbellekYayinlariOku(): List<YoutubeCanliYayin> = synchronized(this) {
+        onbellekYayinlar.values.toList()
+    }
+
+    fun onbellekGuncelle(
+        yayinlar: List<YoutubeCanliYayin>,
+        tamDegistir: Boolean = false,
+        simdiMs: Long = System.currentTimeMillis(),
+    ) = synchronized(this) {
+        if (tamDegistir) {
+            onbellekYayinlar.clear()
+        }
+        yayinlar.forEach { onbellekYayinlar[it.kanalId] = it }
+        sonTaramaMs = simdiMs
+    }
+
+    fun onbellekTekKanalGuncelle(
+        kanalId: String,
+        yayin: YoutubeCanliYayin?,
+        simdiMs: Long = System.currentTimeMillis(),
+    ) = synchronized(this) {
+        if (yayin != null) {
+            onbellekYayinlar[kanalId] = yayin
+        } else {
+            onbellekYayinlar.remove(kanalId)
+        }
+        if (sonTaramaMs == 0L) sonTaramaMs = simdiMs
+    }
+
+    fun onbellekTemizle() = synchronized(this) {
+        onbellekYayinlar.clear()
+        sonTaramaMs = 0L
+    }
+
+    /**
+     * Favori kanallar varsa yalnizca onlari, yoksa ilk maksOtomatik kanali secer.
+     */
+    fun akilliTaramaListesiSec(
+        kanallar: List<YoutubeTakipKanali>,
+        maksOtomatik: Int = 25,
+    ): List<YoutubeTakipKanali> {
+        val favoriler = kanallar.filter { it.favori }
+        return if (favoriler.isNotEmpty()) favoriler else kanallar.take(maksOtomatik.coerceAtLeast(1))
+    }
 
     private val KANAL_ID_DESENI = Regex("^UC[A-Za-z0-9_-]{22}$")
     private val KANAL_ID_HTML_DESENI = Regex("\"channelId\"\\s*:\\s*\"(UC[A-Za-z0-9_-]{22})\"")

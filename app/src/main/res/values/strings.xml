@@ -1257,4 +1257,14 @@
     <string name="youtube_live_oauth_config_btn">OAuth Client ID Ayarla</string>
     <string name="youtube_live_oauth_save_and_connect">Kaydet ve Bağlan</string>
     <string name="youtube_live_oauth_tv_setup_hint">Google hesabını bağlamak için Google Cloud Console (TVs and Limited Input) Client ID girin. İsterseniz Google hesabı bağlamadan da + Kanal Ekle ile kullanabilirsiniz.</string>
+    <string name="youtube_live_scan_all">Tümünü Tara</string>
+    <string name="youtube_live_left_header">Abonelikler (%1$d)</string>
+    <string name="youtube_live_right_header">Canlı Yayınlar (%1$d)</string>
+    <string name="youtube_live_left_hint_bar">OK: Canlı Kontrol / Aç · Uzun OK: ★ Favori / Sil · Sağ: Canlı Yayınlar</string>
+    <string name="youtube_live_right_hint_bar">OK: Tam Ekran · Uzun OK / Yeşil: PiP · Sol: Abonelikler · Geri: Kapat</string>
+    <string name="youtube_live_fav_add">★ Favorilere Ekle (Otomatik Tara)</string>
+    <string name="youtube_live_fav_remove">★ Favorilerden Çıkar</string>
+    <string name="youtube_live_check_now">Canlı Yayın Kontrol Et</string>
+    <string name="youtube_live_cached_badge">%1$d abonelik · %2$d canlı (önbellekten)</string>
+    <string name="youtube_live_smart_scan_info">%1$d abonelik hazır. Soldan bir kanala OK basarak anında kontrol edebilir veya üstten Tümünü Tara diyebilirsiniz.</string>
 </resources>
