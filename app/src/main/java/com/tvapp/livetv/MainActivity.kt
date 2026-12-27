@@ -3845,6 +3845,8 @@ class MainActivity : TvRemoteActivity() {
             },
             onMultiview = { showIptvGridPicker() },
             onSettings = { openDisplaySettings() },
+            onYoutubeLive = { startActivity(Intent(this, YoutubeCanliActivity::class.java)) },
+            onWatchStats = { startActivity(Intent(this, IzlemeIstatistikActivity::class.java)) },
         )
         dialog.setOnShowListener {
             dialog.findViewById<View>(R.id.hub_item_live_tv)?.post {

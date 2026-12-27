@@ -984,6 +984,8 @@
     <string name="quick_hub_multiview_hint">Watch multiple channels simultaneously</string>
     <string name="quick_hub_settings">Settings</string>
     <string name="quick_hub_settings_hint">Customize display and app preferences</string>
+    <string name="quick_hub_youtube_live_hint">Browse live streams from your followed YouTube channels</string>
+    <string name="quick_hub_watch_stats_hint">View most watched channels and watch time statistics</string>
     <string name="browser_auto_hide_top_bar">Auto-hide Top Bar</string>
     <string name="vod_fallback_browser_title">VOD Web Browser Fallback</string>
     <string name="vod_fallback_browser_summary">Opens web browser when video cannot be sniffed so you can interact and play</string>

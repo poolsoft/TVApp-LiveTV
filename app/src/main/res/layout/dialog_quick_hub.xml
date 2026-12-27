@@ -45,7 +45,7 @@
             android:nextFocusLeft="@id/hub_item_live_tv"
             android:nextFocusRight="@id/hub_item_vod"
             android:nextFocusUp="@id/hub_item_live_tv"
-            android:nextFocusDown="@id/hub_item_browser"
+            android:nextFocusDown="@id/hub_item_youtube_live"
             android:orientation="vertical"
             android:padding="8dp">
 
@@ -82,7 +82,7 @@
             android:nextFocusLeft="@id/hub_item_live_tv"
             android:nextFocusRight="@id/hub_item_iptv"
             android:nextFocusUp="@id/hub_item_vod"
-            android:nextFocusDown="@id/hub_item_guide"
+            android:nextFocusDown="@id/hub_item_youtube_live"
             android:orientation="vertical"
             android:padding="8dp">
 
@@ -119,7 +119,7 @@
             android:nextFocusLeft="@id/hub_item_vod"
             android:nextFocusRight="@id/hub_item_xmltv"
             android:nextFocusUp="@id/hub_item_iptv"
-            android:nextFocusDown="@id/hub_item_multiview"
+            android:nextFocusDown="@id/hub_item_watch_stats"
             android:orientation="vertical"
             android:padding="8dp">
 
@@ -156,7 +156,7 @@
             android:nextFocusLeft="@id/hub_item_iptv"
             android:nextFocusRight="@id/hub_item_xmltv"
             android:nextFocusUp="@id/hub_item_xmltv"
-            android:nextFocusDown="@id/hub_item_settings"
+            android:nextFocusDown="@id/hub_item_watch_stats"
             android:orientation="vertical"
             android:padding="8dp">
 
@@ -202,7 +202,7 @@
             android:nextFocusLeft="@id/hub_item_browser"
             android:nextFocusRight="@id/hub_item_guide"
             android:nextFocusUp="@id/hub_item_live_tv"
-            android:nextFocusDown="@id/hub_item_browser"
+            android:nextFocusDown="@id/hub_item_youtube_live"
             android:orientation="vertical"
             android:padding="8dp">
 
@@ -239,7 +239,7 @@
             android:nextFocusLeft="@id/hub_item_browser"
             android:nextFocusRight="@id/hub_item_multiview"
             android:nextFocusUp="@id/hub_item_vod"
-            android:nextFocusDown="@id/hub_item_guide"
+            android:nextFocusDown="@id/hub_item_youtube_live"
             android:orientation="vertical"
             android:padding="8dp">
 
@@ -276,7 +276,7 @@
             android:nextFocusLeft="@id/hub_item_guide"
             android:nextFocusRight="@id/hub_item_settings"
             android:nextFocusUp="@id/hub_item_iptv"
-            android:nextFocusDown="@id/hub_item_multiview"
+            android:nextFocusDown="@id/hub_item_watch_stats"
             android:orientation="vertical"
             android:padding="8dp">
 
@@ -313,7 +313,7 @@
             android:nextFocusLeft="@id/hub_item_multiview"
             android:nextFocusRight="@id/hub_item_settings"
             android:nextFocusUp="@id/hub_item_xmltv"
-            android:nextFocusDown="@id/hub_item_settings"
+            android:nextFocusDown="@id/hub_item_watch_stats"
             android:orientation="vertical"
             android:padding="8dp">
 
@@ -332,6 +332,87 @@
                 android:text="@string/quick_hub_settings"
                 android:textColor="@color/text_primary"
                 android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 3. Satir (Kompakt Kisa Yollar: 2 Buton) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal"
+        android:weightSum="2">
+
+        <LinearLayout
+            android:id="@+id/hub_item_youtube_live"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_margin="5dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_hub_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:gravity="center"
+            android:nextFocusLeft="@id/hub_item_youtube_live"
+            android:nextFocusRight="@id/hub_item_watch_stats"
+            android:nextFocusUp="@id/hub_item_browser"
+            android:nextFocusDown="@id/hub_item_youtube_live"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_live"
+                android:tint="#FF5252" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/youtube_live_title"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/hub_item_watch_stats"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_margin="5dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_hub_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:gravity="center"
+            android:nextFocusLeft="@id/hub_item_youtube_live"
+            android:nextFocusRight="@id/hub_item_watch_stats"
+            android:nextFocusUp="@id/hub_item_multiview"
+            android:nextFocusDown="@id/hub_item_watch_stats"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_speed_small"
+                android:tint="@color/text_primary" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/watch_stats_title"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>

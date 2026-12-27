@@ -33,6 +33,8 @@ object MainDialogs {
         onGuide: () -> Unit,
         onMultiview: () -> Unit,
         onSettings: () -> Unit,
+        onYoutubeLive: () -> Unit = {},
+        onWatchStats: () -> Unit = {},
     ): AlertDialog {
         val dialogView = activity.layoutInflater.inflate(R.layout.dialog_quick_hub, null)
         val hintText = dialogView.findViewById<TextView>(R.id.hub_hint_text)
@@ -45,6 +47,8 @@ object MainDialogs {
         val itemGuide = dialogView.findViewById<View>(R.id.hub_item_guide)
         val itemMultiview = dialogView.findViewById<View>(R.id.hub_item_multiview)
         val itemSettings = dialogView.findViewById<View>(R.id.hub_item_settings)
+        val itemYoutubeLive = dialogView.findViewById<View>(R.id.hub_item_youtube_live)
+        val itemWatchStats = dialogView.findViewById<View>(R.id.hub_item_watch_stats)
 
         fun bindFocusHint(view: View, hintResId: Int) {
             view.setOnFocusChangeListener { _, hasFocus ->
@@ -62,6 +66,8 @@ object MainDialogs {
         bindFocusHint(itemGuide, R.string.quick_hub_guide_hint)
         bindFocusHint(itemMultiview, R.string.quick_hub_multiview_hint)
         bindFocusHint(itemSettings, R.string.quick_hub_settings_hint)
+        bindFocusHint(itemYoutubeLive, R.string.quick_hub_youtube_live_hint)
+        bindFocusHint(itemWatchStats, R.string.quick_hub_watch_stats_hint)
 
         val dialog = AlertDialog.Builder(activity, R.style.Theme_TVApp_Dialog)
             .setView(dialogView)
@@ -98,6 +104,14 @@ object MainDialogs {
         itemSettings.setOnClickListener {
             dialog.dismiss()
             onSettings()
+        }
+        itemYoutubeLive.setOnClickListener {
+            dialog.dismiss()
+            onYoutubeLive()
+        }
+        itemWatchStats.setOnClickListener {
+            dialog.dismiss()
+            onWatchStats()
         }
 
         return dialog
