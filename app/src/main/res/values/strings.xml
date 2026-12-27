@@ -1189,4 +1189,23 @@
     <string name="watch_stats_clear">İstatistikleri Sıfırla</string>
     <string name="watch_stats_clear_confirm">Tüm kanal izleme istatistikleri sıfırlansın mı?</string>
     <string name="watch_stats_empty">Henüz yeterli izleme verisi birikmedi (10 sn üzeri izlemeler kaydedilir).</string>
+    <string name="web_xmltv_section_title">Alternatif EPG (XMLTV) Kaynakları</string>
+    <string name="web_xmltv_name_hint">EPG Adı (opsiyonel)</string>
+    <string name="web_xmltv_url_hint">https://ornek.com/epg.xml veya .xml.gz</string>
+    <string name="web_xmltv_add_btn">XMLTV Ekle</string>
+    <string name="web_xmltv_empty">Henüz XMLTV EPG kaynağı eklenmedi.</string>
+    <string name="web_xmltv_added">%1$d EPG programı eklendi.</string>
+    <string name="web_xmltv_updated">%1$d EPG programı güncellendi.</string>
+    <string name="web_remote_text_title">TV Ekranındaki Input\'a Metin Gönder</string>
+    <string name="web_remote_text_hint">TV\'deki aktif yazı kutusuna gönderilecek metin…</string>
+    <string name="web_remote_text_append">Ekle</string>
+    <string name="web_remote_text_replace">Değiştir</string>
+    <string name="web_remote_text_submit">Gönder + Enter</string>
+    <string name="web_remote_text_clear">Temizle</string>
+    <string name="web_remote_text_no_input">TV ekranında aktif bir metin kutusu bulunamadı.</string>
+    <string name="web_youtube_pip_title">YouTube Adresinden PiP Başlat</string>
+    <string name="web_youtube_pip_hint">https://www.youtube.com/watch?v=... veya https://youtu.be/...</string>
+    <string name="web_youtube_pip_start">▶ YouTube PiP Aç</string>
+    <string name="web_youtube_pip_stop">✕ Kapat</string>
+    <string name="web_youtube_pip_invalid">Geçerli bir YouTube adresi veya video ID girin.</string>
 </resources>

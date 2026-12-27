@@ -204,6 +204,16 @@ tr.preview-moved td{background:rgba(240,179,66,0.12)}
       <h2 data-label="saved"></h2>
       <div id="sources"></div>
     </section>
+
+    <section style="grid-column:1 / -1">
+      <h2 data-label="xmltvSectionTitle"></h2>
+      <form id="xmltvForm" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+        <input id="xmltvName" maxlength="120" style="flex:1;min-width:160px" placeholder="EPG Adı (opsiyonel)">
+        <input id="xmltvUrl" type="url" required autocomplete="off" style="flex:2;min-width:240px" placeholder="https://.../epg.xml veya .xml.gz">
+        <button type="submit" id="xmltvAddBtn" class="primary-btn" data-label="xmltvAddBtn"></button>
+      </form>
+      <div id="xmltvSources"></div>
+    </section>
   </div>
 
   <!-- TAB 2: CHANNEL LIST EDITOR -->
@@ -390,6 +400,26 @@ tr.preview-moved td{background:rgba(240,179,66,0.12)}
         <button type="button" data-rkey="85">⏯</button>
         <button type="button" data-rkey="7">0</button>
         <button type="button" data-rkey="176">⚙</button>
+      </div>
+
+      <div class="remote-status" style="display:grid;gap:8px">
+        <strong data-label="remoteTextTitle"></strong>
+        <input type="text" id="remoteTextInput" autocomplete="off" placeholder="TV'deki aktif yazı kutusuna gönderilecek metin…">
+        <div class="remote-row">
+          <button type="button" id="remoteTextAppendBtn" class="btn-select" data-label="remoteTextAppend"></button>
+          <button type="button" id="remoteTextReplaceBtn" data-label="remoteTextReplace"></button>
+          <button type="button" id="remoteTextSubmitBtn" class="primary-btn" data-label="remoteTextSubmit"></button>
+          <button type="button" id="remoteTextClearBtn" class="btn-delete" data-label="remoteTextClear"></button>
+        </div>
+      </div>
+
+      <div class="remote-status" style="display:grid;gap:8px">
+        <strong data-label="youtubePipTitle"></strong>
+        <input type="url" id="remoteYoutubeUrl" autocomplete="off" placeholder="https://www.youtube.com/watch?v=... veya https://youtu.be/...">
+        <div class="remote-row">
+          <button type="button" id="youtubePipStartBtn" class="primary-btn" data-label="youtubePipStart"></button>
+          <button type="button" id="youtubePipStopBtn" class="btn-delete" data-label="youtubePipStop"></button>
+        </div>
       </div>
     </div>
   </div>
@@ -674,6 +704,7 @@ $('pairForm').onsubmit = async e => {
     $('navTabs').hidden = false;
     $('management').hidden = false;
     await poll();
+    loadXmltvSources();
     pollHealthStatus(true);
   } catch(e) { status(e.message); }
 };
@@ -2086,6 +2117,165 @@ $('statsClearBtn').onclick = async () => {
   try {
     await request('/command', { action: 'watch_stats_clear' });
     await loadWatchStats();
+  } catch(e) { status(e.message); }
+};
+
+// ==================== XMLTV EPG MANAGEMENT ====================
+if (L.xmltvNameHint) $('xmltvName').placeholder = L.xmltvNameHint;
+if (L.xmltvUrlHint) $('xmltvUrl').placeholder = L.xmltvUrlHint;
+if (L.remoteTextHint) $('remoteTextInput').placeholder = L.remoteTextHint;
+if (L.youtubePipHint) $('remoteYoutubeUrl').placeholder = L.youtubePipHint;
+
+async function loadXmltvSources() {
+  if (!token) return;
+  try {
+    const res = await request('/command', { action: 'xmltv_list' });
+    renderXmltvSources(res.sources || []);
+  } catch(e) {}
+}
+
+function renderXmltvSources(list) {
+  const box = $('xmltvSources');
+  box.replaceChildren();
+  if (!list.length) {
+    const empty = document.createElement('div');
+    empty.className = 'meta';
+    empty.textContent = L.xmltvEmpty || 'Henüz XMLTV EPG kaynağı eklenmedi.';
+    box.append(empty);
+    return;
+  }
+  list.forEach(s => {
+    const row = document.createElement('div');
+    row.className = 'source' + (s.enabled ? '' : ' disabled');
+
+    const info = document.createElement('div');
+    info.className = 'source-info';
+    const title = document.createElement('div');
+    title.className = 'source-title';
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = s.name;
+    title.append(name);
+    const badge = document.createElement('span');
+    badge.className = 'badge ' + (s.enabled ? 'badge-active' : 'badge-disabled');
+    badge.textContent = s.enabled ? (L.enabled || 'Aktif') : (L.disabled || 'Pasif');
+    title.append(badge);
+    info.append(title);
+
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = `${s.channels || 0} kanal · ${s.programs || 0} program` +
+      (s.updated ? ' · ' + new Date(s.updated).toLocaleString() : '');
+    info.append(meta);
+    if (s.url) {
+      const url = document.createElement('div');
+      url.className = 'address';
+      url.textContent = s.url;
+      info.append(url);
+    }
+    if (s.error) {
+      const err = document.createElement('div');
+      err.className = 'meta';
+      err.style.color = '#ffb4b4';
+      err.textContent = s.error;
+      info.append(err);
+    }
+    row.append(info);
+
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const tog = document.createElement('button');
+    tog.className = 'btn-toggle';
+    tog.textContent = s.enabled ? (L.disable || 'Pasife Al') : (L.enable || 'Aktifleştir');
+    tog.onclick = async () => {
+      try {
+        await request('/command', { action: 'xmltv_toggle', id: s.id, enabled: !s.enabled });
+        await loadXmltvSources();
+      } catch(e) { status(e.message); }
+    };
+    actions.append(tog);
+
+    if (s.url) {
+      const ref = document.createElement('button');
+      ref.textContent = '↻ ' + (L.update || 'Güncelle');
+      ref.onclick = async () => {
+        status((L.update || 'Güncelleniyor') + '…', true);
+        try {
+          const r = await request('/command', { action: 'xmltv_refresh', id: s.id });
+          status((L.xmltvUpdated || '%1$d program güncellendi.').replace('%1$d', r.count || 0));
+          await loadXmltvSources();
+        } catch(e) { status(e.message); }
+      };
+      actions.append(ref);
+    }
+
+    const del = document.createElement('button');
+    del.className = 'btn-delete';
+    del.textContent = L.delete || 'Sil';
+    del.onclick = async () => {
+      if (!confirm(`'${s.name}' EPG kaynağı silinsin mi?`)) return;
+      try {
+        await request('/command', { action: 'xmltv_delete', id: s.id });
+        await loadXmltvSources();
+      } catch(e) { status(e.message); }
+    };
+    actions.append(del);
+
+    row.append(actions);
+    box.append(row);
+  });
+}
+
+$('xmltvForm').onsubmit = async e => {
+  e.preventDefault();
+  const url = $('xmltvUrl').value.trim();
+  const name = $('xmltvName').value.trim();
+  if (!url) return;
+  status((L.add || 'Ekleniyor') + '…', true);
+  try {
+    const res = await request('/command', { action: 'xmltv_add', url, name });
+    $('xmltvName').value = '';
+    $('xmltvUrl').value = '';
+    status((L.xmltvAdded || '%1$d EPG programı eklendi.').replace('%1$d', res.count || 0));
+    await loadXmltvSources();
+  } catch(e) { status(e.message); }
+};
+
+// ==================== REMOTE TEXT & YOUTUBE PIP ====================
+async function sendRemoteText(replace, submit) {
+  const text = $('remoteTextInput').value;
+  try {
+    const res = await request('/command', { action: 'remote_text', text, replace, submit });
+    if (!res.delivered) {
+      status(L.remoteTextNoInput || 'TV ekranında aktif bir metin kutusu bulunamadı.');
+    } else if (submit) {
+      $('remoteTextInput').value = '';
+    }
+  } catch(e) { status(e.message); }
+}
+
+$('remoteTextAppendBtn').onclick = () => sendRemoteText(false, false);
+$('remoteTextReplaceBtn').onclick = () => sendRemoteText(true, false);
+$('remoteTextSubmitBtn').onclick = () => sendRemoteText(true, true);
+$('remoteTextClearBtn').onclick = async () => {
+  $('remoteTextInput').value = '';
+  await sendRemoteText(true, false);
+};
+
+$('youtubePipStartBtn').onclick = async () => {
+  const url = $('remoteYoutubeUrl').value.trim();
+  if (!url) return;
+  try {
+    const res = await request('/command', { action: 'youtube_pip_start', url });
+    status('YouTube PiP: ' + (res.videoId || 'OK'));
+  } catch(e) {
+    status(L.youtubePipInvalid || 'Geçerli bir YouTube adresi veya video ID girin.');
+  }
+};
+
+$('youtubePipStopBtn').onclick = async () => {
+  try {
+    await request('/command', { action: 'youtube_pip_stop' });
   } catch(e) { status(e.message); }
 };
 </script></body></html>

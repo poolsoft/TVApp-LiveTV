@@ -552,6 +552,16 @@ class MainActivity : TvRemoteActivity() {
             if (!isDestroyed) webKumandaTusuUygula(keyCode, longPress)
         }
     }
+    private val webYoutubePipDinleyicisi: (String?) -> Unit = { videoId ->
+        runOnUiThread {
+            if (!isDestroyed) {
+                if (videoId.isNullOrBlank()) youtubePipKapat()
+                else youtubePipBaslat(videoId)
+            }
+        }
+    }
+    private var youtubePipAktif = false
+    private var youtubePipWebHazir = false
     private val healthStoreListener: (com.tvapp.livetv.web.StreamHealthResult) -> Unit = { result ->
         runOnUiThread {
             if (!isDestroyed && ::adapter.isInitialized) {
@@ -716,6 +726,7 @@ class MainActivity : TvRemoteActivity() {
         com.tvapp.livetv.web.WebAdminHost.oynatmaDinleyicisiEkle(webOynatmaDinleyicisi)
         com.tvapp.livetv.web.WebAdminHost.pipOynatmaDinleyicisiEkle(webPipDinleyicisi)
         com.tvapp.livetv.web.WebAdminHost.kumandaTusuDinleyicisiEkle(webKumandaDinleyicisi)
+        com.tvapp.livetv.web.WebAdminHost.youtubePipDinleyicisiEkle(webYoutubePipDinleyicisi)
         com.tvapp.livetv.web.WebAdminHost.canliDurumSaglayici = {
             com.tvapp.livetv.web.WebAdminHost.CanliOynatmaDurumu(
                 kanalAdi = currentChannel?.displayName.orEmpty(),
@@ -6602,6 +6613,10 @@ class MainActivity : TvRemoteActivity() {
     private val remoteActionRouter = RemoteActionRouter()
 
     private fun handleBackNavigation() {
+        if (youtubePipAktif) {
+            youtubePipKapat()
+            return
+        }
         when (remoteActionRouter.route(remoteUiContext(), RemoteKey.BACK, RemoteKeyPhase.DOWN)) {
             RemoteAction.DISMISS_RECENT_CHANNELS -> hideRecentChannels()
             RemoteAction.HANDLE_IPTV_CONTROLS -> hideIptvPlaybackControls()
@@ -7108,7 +7123,10 @@ class MainActivity : TvRemoteActivity() {
         com.tvapp.livetv.web.WebAdminHost.oynatmaDinleyicisiKaldir(webOynatmaDinleyicisi)
         com.tvapp.livetv.web.WebAdminHost.pipOynatmaDinleyicisiKaldir(webPipDinleyicisi)
         com.tvapp.livetv.web.WebAdminHost.kumandaTusuDinleyicisiKaldir(webKumandaDinleyicisi)
+        com.tvapp.livetv.web.WebAdminHost.youtubePipDinleyicisiKaldir(webYoutubePipDinleyicisi)
         com.tvapp.livetv.web.WebAdminHost.canliDurumSaglayici = null
+        youtubePipKapat()
+        runCatching { binding.youtubePipWebView.destroy() }
         izlemeOturumunuKaydet(yeniKanal = null)
         webDegisimJob?.cancel()
         saveCurrentIptvResumePosition()
@@ -7253,6 +7271,54 @@ class MainActivity : TvRemoteActivity() {
         } else {
             dispatchKeyEvent(KeyEvent(downTime, downTime, KeyEvent.ACTION_UP, keyCode, 0))
         }
+    }
+
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
+    private fun youtubePipBaslat(videoId: String) {
+        if (iptvOverlayActive) stopIptvOverlay()
+        if (iptvGridActive) stopIptvGrid(resumePrevious = false)
+        hideChannelPanel()
+        val wv = binding.youtubePipWebView
+        if (!youtubePipWebHazir) {
+            wv.settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                mediaPlaybackRequiresUserGesture = false
+            }
+            wv.webChromeClient = android.webkit.WebChromeClient()
+            wv.webViewClient = android.webkit.WebViewClient()
+            youtubePipWebHazir = true
+        }
+        val density = resources.displayMetrics.density
+        val width = (resources.displayMetrics.widthPixels * 0.34f).toInt()
+        val height = (width * 9f / 16f).toInt()
+        val margin = (20 * density).toInt()
+        wv.layoutParams = (wv.layoutParams as FrameLayout.LayoutParams).apply {
+            this.width = width
+            this.height = height
+            gravity = Gravity.END or Gravity.BOTTOM
+            setMargins(margin, margin, margin, margin)
+        }
+        wv.elevation = 16f * density
+        wv.background = com.tvapp.livetv.ui.AppPaletteAppearance.pipArkaPlan(this)
+        wv.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        wv.clipToOutline = true
+        wv.foreground = ContextCompat.getDrawable(this, R.drawable.bg_pip_border_idle)
+        wv.visibility = View.VISIBLE
+        wv.onResume()
+        wv.loadUrl(com.tvapp.livetv.web.YoutubeAdresCozumleyici.embedUrlUret(videoId))
+        youtubePipAktif = true
+    }
+
+    private fun youtubePipKapat() {
+        if (!youtubePipAktif) return
+        youtubePipAktif = false
+        val wv = binding.youtubePipWebView
+        wv.onPause()
+        wv.loadUrl("about:blank")
+        wv.clipToOutline = false
+        wv.foreground = null
+        wv.visibility = View.GONE
     }
 
     private fun uyduIptvYedekOnerisiPlanla(uyduKanali: LiveChannel) {

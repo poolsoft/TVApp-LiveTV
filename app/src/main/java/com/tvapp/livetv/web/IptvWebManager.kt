@@ -356,6 +356,119 @@ internal class IptvWebManager(
             }
             return WebReply(200, JSONObject().put("success", true).toString())
         }
+        if (action == "xmltv_list") {
+            sessionTimeout.touch()
+            val ozetler = withContext(Dispatchers.IO) {
+                com.tvapp.livetv.data.XmlTvRepository(context).sourceSummaries()
+            }
+            val arr = JSONArray()
+            ozetler.forEach { item ->
+                val s = item.source
+                arr.put(
+                    JSONObject()
+                        .put("id", s.id)
+                        .put("name", s.name)
+                        .put("kind", s.kind)
+                        .put("url", if (s.kind == com.tvapp.livetv.data.XmlTvRepository.KIND_URL) s.location else "")
+                        .put("enabled", s.enabled)
+                        .put("channels", item.channelCount)
+                        .put("programs", item.programCount)
+                        .put("updated", s.lastUpdatedAt)
+                        .put("error", s.lastError.orEmpty()),
+                )
+            }
+            return WebReply(200, JSONObject().put("sources", arr).toString())
+        }
+        if (action == "xmltv_add") {
+            sessionTimeout.touch()
+            val url = runCatching { httpUrl(data) }.getOrNull()
+                ?: return WebReply(400, JSONObject().put("success", false).toString())
+            val name = data.optString("name").trim().takeIf { it.isNotBlank() }
+            val importedCount = withContext(Dispatchers.IO) {
+                runCatching {
+                    com.tvapp.livetv.data.XmlTvRepository(context).importUrl(url, nameOverride = name)
+                }.getOrElse { -1 }
+            }
+            if (importedCount < 0) {
+                return WebReply(400, JSONObject().put("success", false).toString())
+            }
+            degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).put("count", importedCount).toString())
+        }
+        if (action == "xmltv_refresh") {
+            sessionTimeout.touch()
+            val id = data.optLong("id", -1L)
+            if (id <= 0L) return WebReply(400, JSONObject().put("success", false).toString())
+            val importedCount = withContext(Dispatchers.IO) {
+                val repo = com.tvapp.livetv.data.XmlTvRepository(context)
+                val source = repo.sources().firstOrNull { it.id == id } ?: return@withContext -1
+                runCatching { repo.refreshSource(source) }.getOrElse { -2 }
+            }
+            if (importedCount < 0) {
+                return WebReply(400, JSONObject().put("success", false).toString())
+            }
+            degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).put("count", importedCount).toString())
+        }
+        if (action == "xmltv_toggle") {
+            sessionTimeout.touch()
+            val id = data.optLong("id", -1L)
+            val enabled = data.optBoolean("enabled", true)
+            if (id <= 0L) return WebReply(400, JSONObject().put("success", false).toString())
+            withContext(Dispatchers.IO) {
+                com.tvapp.livetv.data.XmlTvRepository(context).setSourceEnabled(id, enabled)
+            }
+            degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).toString())
+        }
+        if (action == "xmltv_delete") {
+            sessionTimeout.touch()
+            val id = data.optLong("id", -1L)
+            if (id <= 0L) return WebReply(400, JSONObject().put("success", false).toString())
+            withContext(Dispatchers.IO) {
+                com.tvapp.livetv.data.XmlTvRepository(context).deleteSource(id)
+            }
+            degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).toString())
+        }
+        if (action == "remote_text") {
+            sessionTimeout.touch()
+            val text = data.optString("text")
+            val replace = data.optBoolean("replace", false)
+            val submit = data.optBoolean("submit", false)
+            val delivered = WebAdminHost.aktifInputaMetinGonder(
+                metin = text,
+                temizle = replace,
+                enterGonder = submit,
+            )
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("success", true)
+                    .put("delivered", delivered)
+                    .toString(),
+            )
+        }
+        if (action == "youtube_pip_start") {
+            sessionTimeout.touch()
+            val rawUrl = data.optString("url")
+            val videoId = YoutubeAdresCozumleyici.videoIdCoz(rawUrl)
+                ?: return WebReply(400, JSONObject().put("success", false).toString())
+            val delivered = WebAdminHost.youtubePipIstegiGonder(videoId)
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("success", true)
+                    .put("videoId", videoId)
+                    .put("delivered", delivered)
+                    .toString(),
+            )
+        }
+        if (action == "youtube_pip_stop") {
+            sessionTimeout.touch()
+            WebAdminHost.youtubePipIstegiGonder(null)
+            return WebReply(200, JSONObject().put("success", true).toString())
+        }
         if (action == "remote_bring_front") {
             sessionTimeout.touch()
             runCatching {
@@ -368,6 +481,119 @@ internal class IptvWebManager(
                 }
                 context.startActivity(intent)
             }
+            return WebReply(200, JSONObject().put("success", true).toString())
+        }
+        if (action == "xmltv_list") {
+            sessionTimeout.touch()
+            val ozetler = withContext(Dispatchers.IO) {
+                com.tvapp.livetv.data.XmlTvRepository(context).sourceSummaries()
+            }
+            val arr = JSONArray()
+            ozetler.forEach { item ->
+                val s = item.source
+                arr.put(
+                    JSONObject()
+                        .put("id", s.id)
+                        .put("name", s.name)
+                        .put("kind", s.kind)
+                        .put("url", if (s.kind == com.tvapp.livetv.data.XmlTvRepository.KIND_URL) s.location else "")
+                        .put("enabled", s.enabled)
+                        .put("channels", item.channelCount)
+                        .put("programs", item.programCount)
+                        .put("updated", s.lastUpdatedAt)
+                        .put("error", s.lastError.orEmpty()),
+                )
+            }
+            return WebReply(200, JSONObject().put("sources", arr).toString())
+        }
+        if (action == "xmltv_add") {
+            sessionTimeout.touch()
+            val url = runCatching { httpUrl(data) }.getOrNull()
+                ?: return WebReply(400, JSONObject().put("success", false).toString())
+            val name = data.optString("name").trim().takeIf { it.isNotBlank() }
+            val importedCount = withContext(Dispatchers.IO) {
+                runCatching {
+                    com.tvapp.livetv.data.XmlTvRepository(context).importUrl(url, nameOverride = name)
+                }.getOrElse { -1 }
+            }
+            if (importedCount < 0) {
+                return WebReply(400, JSONObject().put("success", false).toString())
+            }
+            degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).put("count", importedCount).toString())
+        }
+        if (action == "xmltv_refresh") {
+            sessionTimeout.touch()
+            val id = data.optLong("id", -1L)
+            if (id <= 0L) return WebReply(400, JSONObject().put("success", false).toString())
+            val importedCount = withContext(Dispatchers.IO) {
+                val repo = com.tvapp.livetv.data.XmlTvRepository(context)
+                val source = repo.sources().firstOrNull { it.id == id } ?: return@withContext -1
+                runCatching { repo.refreshSource(source) }.getOrElse { -2 }
+            }
+            if (importedCount < 0) {
+                return WebReply(400, JSONObject().put("success", false).toString())
+            }
+            degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).put("count", importedCount).toString())
+        }
+        if (action == "xmltv_toggle") {
+            sessionTimeout.touch()
+            val id = data.optLong("id", -1L)
+            val enabled = data.optBoolean("enabled", true)
+            if (id <= 0L) return WebReply(400, JSONObject().put("success", false).toString())
+            withContext(Dispatchers.IO) {
+                com.tvapp.livetv.data.XmlTvRepository(context).setSourceEnabled(id, enabled)
+            }
+            degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).toString())
+        }
+        if (action == "xmltv_delete") {
+            sessionTimeout.touch()
+            val id = data.optLong("id", -1L)
+            if (id <= 0L) return WebReply(400, JSONObject().put("success", false).toString())
+            withContext(Dispatchers.IO) {
+                com.tvapp.livetv.data.XmlTvRepository(context).deleteSource(id)
+            }
+            degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).toString())
+        }
+        if (action == "remote_text") {
+            sessionTimeout.touch()
+            val text = data.optString("text")
+            val replace = data.optBoolean("replace", false)
+            val submit = data.optBoolean("submit", false)
+            val delivered = WebAdminHost.aktifInputaMetinGonder(
+                metin = text,
+                temizle = replace,
+                enterGonder = submit,
+            )
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("success", true)
+                    .put("delivered", delivered)
+                    .toString(),
+            )
+        }
+        if (action == "youtube_pip_start") {
+            sessionTimeout.touch()
+            val rawUrl = data.optString("url")
+            val videoId = YoutubeAdresCozumleyici.videoIdCoz(rawUrl)
+                ?: return WebReply(400, JSONObject().put("success", false).toString())
+            val delivered = WebAdminHost.youtubePipIstegiGonder(videoId)
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("success", true)
+                    .put("videoId", videoId)
+                    .put("delivered", delivered)
+                    .toString(),
+            )
+        }
+        if (action == "youtube_pip_stop") {
+            sessionTimeout.touch()
+            WebAdminHost.youtubePipIstegiGonder(null)
             return WebReply(200, JSONObject().put("success", true).toString())
         }
         if (action == "remote_state") {
@@ -429,6 +655,119 @@ internal class IptvWebManager(
             withContext(Dispatchers.IO) {
                 com.tvapp.livetv.data.IzlemeIstatistikStore(context).temizle()
             }
+            return WebReply(200, JSONObject().put("success", true).toString())
+        }
+        if (action == "xmltv_list") {
+            sessionTimeout.touch()
+            val ozetler = withContext(Dispatchers.IO) {
+                com.tvapp.livetv.data.XmlTvRepository(context).sourceSummaries()
+            }
+            val arr = JSONArray()
+            ozetler.forEach { item ->
+                val s = item.source
+                arr.put(
+                    JSONObject()
+                        .put("id", s.id)
+                        .put("name", s.name)
+                        .put("kind", s.kind)
+                        .put("url", if (s.kind == com.tvapp.livetv.data.XmlTvRepository.KIND_URL) s.location else "")
+                        .put("enabled", s.enabled)
+                        .put("channels", item.channelCount)
+                        .put("programs", item.programCount)
+                        .put("updated", s.lastUpdatedAt)
+                        .put("error", s.lastError.orEmpty()),
+                )
+            }
+            return WebReply(200, JSONObject().put("sources", arr).toString())
+        }
+        if (action == "xmltv_add") {
+            sessionTimeout.touch()
+            val url = runCatching { httpUrl(data) }.getOrNull()
+                ?: return WebReply(400, JSONObject().put("success", false).toString())
+            val name = data.optString("name").trim().takeIf { it.isNotBlank() }
+            val importedCount = withContext(Dispatchers.IO) {
+                runCatching {
+                    com.tvapp.livetv.data.XmlTvRepository(context).importUrl(url, nameOverride = name)
+                }.getOrElse { -1 }
+            }
+            if (importedCount < 0) {
+                return WebReply(400, JSONObject().put("success", false).toString())
+            }
+            degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).put("count", importedCount).toString())
+        }
+        if (action == "xmltv_refresh") {
+            sessionTimeout.touch()
+            val id = data.optLong("id", -1L)
+            if (id <= 0L) return WebReply(400, JSONObject().put("success", false).toString())
+            val importedCount = withContext(Dispatchers.IO) {
+                val repo = com.tvapp.livetv.data.XmlTvRepository(context)
+                val source = repo.sources().firstOrNull { it.id == id } ?: return@withContext -1
+                runCatching { repo.refreshSource(source) }.getOrElse { -2 }
+            }
+            if (importedCount < 0) {
+                return WebReply(400, JSONObject().put("success", false).toString())
+            }
+            degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).put("count", importedCount).toString())
+        }
+        if (action == "xmltv_toggle") {
+            sessionTimeout.touch()
+            val id = data.optLong("id", -1L)
+            val enabled = data.optBoolean("enabled", true)
+            if (id <= 0L) return WebReply(400, JSONObject().put("success", false).toString())
+            withContext(Dispatchers.IO) {
+                com.tvapp.livetv.data.XmlTvRepository(context).setSourceEnabled(id, enabled)
+            }
+            degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).toString())
+        }
+        if (action == "xmltv_delete") {
+            sessionTimeout.touch()
+            val id = data.optLong("id", -1L)
+            if (id <= 0L) return WebReply(400, JSONObject().put("success", false).toString())
+            withContext(Dispatchers.IO) {
+                com.tvapp.livetv.data.XmlTvRepository(context).deleteSource(id)
+            }
+            degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).toString())
+        }
+        if (action == "remote_text") {
+            sessionTimeout.touch()
+            val text = data.optString("text")
+            val replace = data.optBoolean("replace", false)
+            val submit = data.optBoolean("submit", false)
+            val delivered = WebAdminHost.aktifInputaMetinGonder(
+                metin = text,
+                temizle = replace,
+                enterGonder = submit,
+            )
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("success", true)
+                    .put("delivered", delivered)
+                    .toString(),
+            )
+        }
+        if (action == "youtube_pip_start") {
+            sessionTimeout.touch()
+            val rawUrl = data.optString("url")
+            val videoId = YoutubeAdresCozumleyici.videoIdCoz(rawUrl)
+                ?: return WebReply(400, JSONObject().put("success", false).toString())
+            val delivered = WebAdminHost.youtubePipIstegiGonder(videoId)
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("success", true)
+                    .put("videoId", videoId)
+                    .put("delivered", delivered)
+                    .toString(),
+            )
+        }
+        if (action == "youtube_pip_stop") {
+            sessionTimeout.touch()
+            WebAdminHost.youtubePipIstegiGonder(null)
             return WebReply(200, JSONObject().put("success", true).toString())
         }
         if (action == "delete_catalog_channels") {
@@ -838,6 +1177,119 @@ internal class IptvWebManager(
                 }
             }
             degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).toString())
+        }
+        if (action == "xmltv_list") {
+            sessionTimeout.touch()
+            val ozetler = withContext(Dispatchers.IO) {
+                com.tvapp.livetv.data.XmlTvRepository(context).sourceSummaries()
+            }
+            val arr = JSONArray()
+            ozetler.forEach { item ->
+                val s = item.source
+                arr.put(
+                    JSONObject()
+                        .put("id", s.id)
+                        .put("name", s.name)
+                        .put("kind", s.kind)
+                        .put("url", if (s.kind == com.tvapp.livetv.data.XmlTvRepository.KIND_URL) s.location else "")
+                        .put("enabled", s.enabled)
+                        .put("channels", item.channelCount)
+                        .put("programs", item.programCount)
+                        .put("updated", s.lastUpdatedAt)
+                        .put("error", s.lastError.orEmpty()),
+                )
+            }
+            return WebReply(200, JSONObject().put("sources", arr).toString())
+        }
+        if (action == "xmltv_add") {
+            sessionTimeout.touch()
+            val url = runCatching { httpUrl(data) }.getOrNull()
+                ?: return WebReply(400, JSONObject().put("success", false).toString())
+            val name = data.optString("name").trim().takeIf { it.isNotBlank() }
+            val importedCount = withContext(Dispatchers.IO) {
+                runCatching {
+                    com.tvapp.livetv.data.XmlTvRepository(context).importUrl(url, nameOverride = name)
+                }.getOrElse { -1 }
+            }
+            if (importedCount < 0) {
+                return WebReply(400, JSONObject().put("success", false).toString())
+            }
+            degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).put("count", importedCount).toString())
+        }
+        if (action == "xmltv_refresh") {
+            sessionTimeout.touch()
+            val id = data.optLong("id", -1L)
+            if (id <= 0L) return WebReply(400, JSONObject().put("success", false).toString())
+            val importedCount = withContext(Dispatchers.IO) {
+                val repo = com.tvapp.livetv.data.XmlTvRepository(context)
+                val source = repo.sources().firstOrNull { it.id == id } ?: return@withContext -1
+                runCatching { repo.refreshSource(source) }.getOrElse { -2 }
+            }
+            if (importedCount < 0) {
+                return WebReply(400, JSONObject().put("success", false).toString())
+            }
+            degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).put("count", importedCount).toString())
+        }
+        if (action == "xmltv_toggle") {
+            sessionTimeout.touch()
+            val id = data.optLong("id", -1L)
+            val enabled = data.optBoolean("enabled", true)
+            if (id <= 0L) return WebReply(400, JSONObject().put("success", false).toString())
+            withContext(Dispatchers.IO) {
+                com.tvapp.livetv.data.XmlTvRepository(context).setSourceEnabled(id, enabled)
+            }
+            degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).toString())
+        }
+        if (action == "xmltv_delete") {
+            sessionTimeout.touch()
+            val id = data.optLong("id", -1L)
+            if (id <= 0L) return WebReply(400, JSONObject().put("success", false).toString())
+            withContext(Dispatchers.IO) {
+                com.tvapp.livetv.data.XmlTvRepository(context).deleteSource(id)
+            }
+            degisiklikBildir()
+            return WebReply(200, JSONObject().put("success", true).toString())
+        }
+        if (action == "remote_text") {
+            sessionTimeout.touch()
+            val text = data.optString("text")
+            val replace = data.optBoolean("replace", false)
+            val submit = data.optBoolean("submit", false)
+            val delivered = WebAdminHost.aktifInputaMetinGonder(
+                metin = text,
+                temizle = replace,
+                enterGonder = submit,
+            )
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("success", true)
+                    .put("delivered", delivered)
+                    .toString(),
+            )
+        }
+        if (action == "youtube_pip_start") {
+            sessionTimeout.touch()
+            val rawUrl = data.optString("url")
+            val videoId = YoutubeAdresCozumleyici.videoIdCoz(rawUrl)
+                ?: return WebReply(400, JSONObject().put("success", false).toString())
+            val delivered = WebAdminHost.youtubePipIstegiGonder(videoId)
+            return WebReply(
+                200,
+                JSONObject()
+                    .put("success", true)
+                    .put("videoId", videoId)
+                    .put("delivered", delivered)
+                    .toString(),
+            )
+        }
+        if (action == "youtube_pip_stop") {
+            sessionTimeout.touch()
+            WebAdminHost.youtubePipIstegiGonder(null)
             return WebReply(200, JSONObject().put("success", true).toString())
         }
         if (action == "editor_batch_update") {
@@ -1377,6 +1829,25 @@ internal class IptvWebManager(
             "statsTopCategories" to R.string.watch_stats_top_categories,
             "statsClear" to R.string.watch_stats_clear,
             "statsEmpty" to R.string.watch_stats_empty,
+            "xmltvSectionTitle" to R.string.web_xmltv_section_title,
+            "xmltvNameHint" to R.string.web_xmltv_name_hint,
+            "xmltvUrlHint" to R.string.web_xmltv_url_hint,
+            "xmltvAddBtn" to R.string.web_xmltv_add_btn,
+            "xmltvEmpty" to R.string.web_xmltv_empty,
+            "xmltvAdded" to R.string.web_xmltv_added,
+            "xmltvUpdated" to R.string.web_xmltv_updated,
+            "remoteTextTitle" to R.string.web_remote_text_title,
+            "remoteTextHint" to R.string.web_remote_text_hint,
+            "remoteTextAppend" to R.string.web_remote_text_append,
+            "remoteTextReplace" to R.string.web_remote_text_replace,
+            "remoteTextSubmit" to R.string.web_remote_text_submit,
+            "remoteTextClear" to R.string.web_remote_text_clear,
+            "remoteTextNoInput" to R.string.web_remote_text_no_input,
+            "youtubePipTitle" to R.string.web_youtube_pip_title,
+            "youtubePipHint" to R.string.web_youtube_pip_hint,
+            "youtubePipStart" to R.string.web_youtube_pip_start,
+            "youtubePipStop" to R.string.web_youtube_pip_stop,
+            "youtubePipInvalid" to R.string.web_youtube_pip_invalid,
         )
         private const val MAX_HEALTH_CHECK_KEYS = 1000
         private const val KATALOG_TARAMA_SAYFA_BOYUTU = 2000

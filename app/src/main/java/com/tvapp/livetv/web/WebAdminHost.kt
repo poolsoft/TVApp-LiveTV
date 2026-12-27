@@ -1,8 +1,16 @@
 package com.tvapp.livetv.web
 
+import android.app.Activity
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.os.Handler
+import android.os.Looper
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import java.lang.ref.WeakReference
 import com.tvapp.livetv.R
 import com.tvapp.livetv.diagnostics.CrashReportStore
 import com.tvapp.livetv.settings.WebAdminPreferencesStore
@@ -25,6 +33,9 @@ object WebAdminHost {
     private val oynatmaIstekDinleyicileri = CopyOnWriteArrayList<(String) -> Unit>()
     private val pipIstekDinleyicileri = CopyOnWriteArrayList<(String) -> Unit>()
     private val kumandaIstekDinleyicileri = CopyOnWriteArrayList<(Int, Boolean) -> Unit>()
+    private val youtubePipDinleyicileri = CopyOnWriteArrayList<(String?) -> Unit>()
+    private var aktifActivityRef: WeakReference<Activity>? = null
+    private var sonOdakliInputRef: WeakReference<EditText>? = null
     @Volatile var canliDurumSaglayici: (() -> CanliOynatmaDurumu)? = null
     private var pendingStartedCallbacks = CopyOnWriteArrayList<(Pair<String, String>?) -> Unit>()
     private var webManager: IptvWebManager? = null
@@ -247,6 +258,68 @@ object WebAdminHost {
         if (kumandaIstekDinleyicileri.isEmpty()) return false
         kumandaIstekDinleyicileri.forEach { dinleyici ->
             runCatching { dinleyici(keyCode, longPress) }
+        }
+        return true
+    }
+
+    fun youtubePipDinleyicisiEkle(dinleyici: (String?) -> Unit) {
+        youtubePipDinleyicileri.addIfAbsent(dinleyici)
+    }
+
+    fun youtubePipDinleyicisiKaldir(dinleyici: (String?) -> Unit) {
+        youtubePipDinleyicileri.remove(dinleyici)
+    }
+
+    fun youtubePipIstegiGonder(videoId: String?): Boolean {
+        if (youtubePipDinleyicileri.isEmpty()) return false
+        youtubePipDinleyicileri.forEach { dinleyici ->
+            runCatching { dinleyici(videoId) }
+        }
+        return true
+    }
+
+    fun aktifActivityKaydet(activity: Activity) {
+        aktifActivityRef = WeakReference(activity)
+        odakliInputGuncelle(activity.currentFocus)
+    }
+
+    fun aktifActivityTemizle(activity: Activity) {
+        if (aktifActivityRef?.get() === activity) {
+            aktifActivityRef = null
+        }
+    }
+
+    fun odakliInputGuncelle(view: View?) {
+        if (view is EditText && view.isEnabled) {
+            sonOdakliInputRef = WeakReference(view)
+        }
+    }
+
+    fun aktifInputaMetinGonder(
+        metin: String,
+        temizle: Boolean,
+        enterGonder: Boolean,
+    ): Boolean {
+        val aday = (aktifActivityRef?.get()?.currentFocus as? EditText)
+            ?: sonOdakliInputRef?.get()?.takeIf { it.isAttachedToWindow && it.isShown }
+            ?: return false
+        Handler(Looper.getMainLooper()).post {
+            runCatching {
+                val hedef = (aktifActivityRef?.get()?.currentFocus as? EditText)
+                    ?: sonOdakliInputRef?.get()?.takeIf { it.isAttachedToWindow && it.isShown }
+                    ?: aday
+                if (temizle) {
+                    hedef.setText(metin)
+                } else {
+                    hedef.append(metin)
+                }
+                hedef.setSelection(hedef.text?.length ?: 0)
+                if (enterGonder) {
+                    hedef.onEditorAction(EditorInfo.IME_ACTION_DONE)
+                    hedef.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                    hedef.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+                }
+            }
         }
         return true
     }

@@ -183,10 +183,10 @@ object RemoteInputRules {
         }
 
         companion object {
-            const val DEFAULT_REPEAT_INTERVAL_MS = 95L
-            const val DEFAULT_FAST_REPEAT_INTERVAL_MS = 70L
-            const val DEFAULT_FAST_REPEAT_AFTER_MS = 900L
-            const val DEFAULT_INITIAL_REPEAT_DELAY_MS = 180L
+            const val DEFAULT_REPEAT_INTERVAL_MS = 75L
+            const val DEFAULT_FAST_REPEAT_INTERVAL_MS = 50L
+            const val DEFAULT_FAST_REPEAT_AFTER_MS = 650L
+            const val DEFAULT_INITIAL_REPEAT_DELAY_MS = 150L
             const val DEFAULT_STALE_EVENT_THRESHOLD_MS = 110L
         }
     }

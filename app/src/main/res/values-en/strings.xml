@@ -1189,4 +1189,23 @@
     <string name="watch_stats_clear">Reset Statistics</string>
     <string name="watch_stats_clear_confirm">Reset all channel watch statistics?</string>
     <string name="watch_stats_empty">Not enough watch data yet (sessions of 10s+ are recorded).</string>
+    <string name="web_xmltv_section_title">Alternative EPG (XMLTV) Sources</string>
+    <string name="web_xmltv_name_hint">EPG Name (optional)</string>
+    <string name="web_xmltv_url_hint">https://example.com/epg.xml or .xml.gz</string>
+    <string name="web_xmltv_add_btn">Add XMLTV</string>
+    <string name="web_xmltv_empty">No XMLTV EPG sources added yet.</string>
+    <string name="web_xmltv_added">%1$d EPG programs imported.</string>
+    <string name="web_xmltv_updated">%1$d EPG programs updated.</string>
+    <string name="web_remote_text_title">Send Text to Active TV Input</string>
+    <string name="web_remote_text_hint">Text to send to the focused input box on TV…</string>
+    <string name="web_remote_text_append">Append</string>
+    <string name="web_remote_text_replace">Replace</string>
+    <string name="web_remote_text_submit">Send + Enter</string>
+    <string name="web_remote_text_clear">Clear</string>
+    <string name="web_remote_text_no_input">No focused text input found on the TV screen.</string>
+    <string name="web_youtube_pip_title">Start PiP from YouTube URL</string>
+    <string name="web_youtube_pip_hint">https://www.youtube.com/watch?v=... or https://youtu.be/...</string>
+    <string name="web_youtube_pip_start">▶ Open YouTube PiP</string>
+    <string name="web_youtube_pip_stop">✕ Close</string>
+    <string name="web_youtube_pip_invalid">Enter a valid YouTube URL or video ID.</string>
 </resources>
