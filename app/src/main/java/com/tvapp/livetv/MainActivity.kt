@@ -561,6 +561,8 @@ class MainActivity : TvRemoteActivity() {
         }
     }
     private var youtubePipAktif = false
+    private var youtubePipSesAktif = false
+    private var youtubePipTamEkran = false
     private var youtubePipWebHazir = false
     private val healthStoreListener: (com.tvapp.livetv.web.StreamHealthResult) -> Unit = { result ->
         runOnUiThread {
@@ -732,9 +734,9 @@ class MainActivity : TvRemoteActivity() {
                 kanalAdi = currentChannel?.displayName.orEmpty(),
                 kanalNo = currentChannel?.displayNumber.orEmpty(),
                 programAdi = currentChannel?.sourceKey?.let { currentPrograms[it]?.title }.orEmpty(),
-                pipAktif = iptvOverlayActive,
-                pipKanalAdi = iptvOverlayChannel?.displayName.orEmpty(),
-                pipSesAktif = multiViewController.iptvOverlayAudioActive,
+                pipAktif = iptvOverlayActive || youtubePipAktif,
+                pipKanalAdi = if (youtubePipAktif) "YouTube" else iptvOverlayChannel?.displayName.orEmpty(),
+                pipSesAktif = if (youtubePipAktif) youtubePipSesAktif else multiViewController.iptvOverlayAudioActive,
                 multiViewAktif = iptvGridActive,
             )
         }
@@ -6614,7 +6616,13 @@ class MainActivity : TvRemoteActivity() {
 
     private fun handleBackNavigation() {
         if (youtubePipAktif) {
-            youtubePipKapat()
+            if (youtubePipTamEkran) {
+                youtubePipTamEkran = false
+                youtubePipStilUygula()
+                youtubePipRozetGuncelle()
+            } else {
+                youtubePipKapat()
+            }
             return
         }
         when (remoteActionRouter.route(remoteUiContext(), RemoteKey.BACK, RemoteKeyPhase.DOWN)) {
@@ -6907,14 +6915,17 @@ class MainActivity : TvRemoteActivity() {
             hidePlaybackError()
             statusRetryAction?.invoke()
         }
-        override fun isIptvOverlayActive(): Boolean = iptvOverlayActive
-        override fun isIptvOverlayAudioActive(): Boolean = multiViewController.iptvOverlayAudioActive
-        override fun showPipActionsDialog() = multiViewController.showPipActionsDialog()
-        override fun toggleIptvOverlayFullscreen() = multiViewController.toggleOverlayFullscreen()
+        override fun isIptvOverlayActive(): Boolean = iptvOverlayActive || youtubePipAktif
+        override fun isIptvOverlayAudioActive(): Boolean =
+            if (youtubePipAktif) youtubePipSesAktif else multiViewController.iptvOverlayAudioActive
+        override fun showPipActionsDialog() =
+            if (youtubePipAktif) youtubePipMenusuAc() else multiViewController.showPipActionsDialog()
+        override fun toggleIptvOverlayFullscreen() =
+            if (youtubePipAktif) youtubePipTamEkranDegistir() else multiViewController.toggleOverlayFullscreen()
         override fun setIptvOverlayAudio(pipActive: Boolean) =
-            multiViewController.setOverlayAudioActive(pipActive)
+            if (youtubePipAktif) youtubePipSesAyarla(pipActive) else multiViewController.setOverlayAudioActive(pipActive)
         override fun toggleIptvOverlayAudio() =
-            multiViewController.toggleOverlayAudio()
+            if (youtubePipAktif) youtubePipSesAyarla(!youtubePipSesAktif) else multiViewController.toggleOverlayAudio()
         override fun swapIptvOverlayWithMain() =
             multiViewController.swapOverlayWithMain()
         override val channelPanelContentIsIptvLibrary: Boolean
@@ -7279,40 +7290,133 @@ class MainActivity : TvRemoteActivity() {
         if (iptvGridActive) stopIptvGrid(resumePrevious = false)
         hideChannelPanel()
         val wv = binding.youtubePipWebView
+        wv.isFocusable = false
+        wv.isFocusableInTouchMode = false
         if (!youtubePipWebHazir) {
             wv.settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
                 mediaPlaybackRequiresUserGesture = false
+                mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             }
+            android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
             wv.webChromeClient = android.webkit.WebChromeClient()
             wv.webViewClient = android.webkit.WebViewClient()
             youtubePipWebHazir = true
         }
-        val density = resources.displayMetrics.density
-        val width = (resources.displayMetrics.widthPixels * 0.34f).toInt()
-        val height = (width * 9f / 16f).toInt()
-        val margin = (20 * density).toInt()
-        wv.layoutParams = (wv.layoutParams as FrameLayout.LayoutParams).apply {
-            this.width = width
-            this.height = height
-            gravity = Gravity.END or Gravity.BOTTOM
-            setMargins(margin, margin, margin, margin)
-        }
-        wv.elevation = 16f * density
-        wv.background = com.tvapp.livetv.ui.AppPaletteAppearance.pipArkaPlan(this)
-        wv.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-        wv.clipToOutline = true
-        wv.foreground = ContextCompat.getDrawable(this, R.drawable.bg_pip_border_idle)
+        youtubePipAktif = true
+        youtubePipSesAktif = false
+        youtubePipTamEkran = false
+        youtubePipStilUygula()
+        youtubePipRozetGuncelle()
         wv.visibility = View.VISIBLE
         wv.onResume()
-        wv.loadUrl(com.tvapp.livetv.web.YoutubeAdresCozumleyici.embedUrlUret(videoId))
-        youtubePipAktif = true
+        wv.loadDataWithBaseURL(
+            com.tvapp.livetv.web.YoutubeAdresCozumleyici.embedOriginUret(packageName),
+            com.tvapp.livetv.web.YoutubeAdresCozumleyici.embedHtmlUret(videoId),
+            "text/html",
+            "utf-8",
+            null,
+        )
+    }
+
+    private fun youtubePipStilUygula() {
+        val wv = binding.youtubePipWebView
+        val density = resources.displayMetrics.density
+        val params = wv.layoutParams as FrameLayout.LayoutParams
+        if (youtubePipTamEkran) {
+            wv.layoutParams = params.apply {
+                width = FrameLayout.LayoutParams.MATCH_PARENT
+                height = FrameLayout.LayoutParams.MATCH_PARENT
+                gravity = Gravity.FILL
+                setMargins(0, 0, 0, 0)
+            }
+            wv.elevation = 16f * density
+            wv.clipToOutline = false
+            wv.setBackgroundColor(android.graphics.Color.BLACK)
+            wv.foreground = null
+        } else {
+            val width = (resources.displayMetrics.widthPixels * 0.34f).toInt()
+            val height = (width * 9f / 16f).toInt()
+            val margin = (20 * density).toInt()
+            wv.layoutParams = params.apply {
+                this.width = width
+                this.height = height
+                gravity = Gravity.END or Gravity.BOTTOM
+                setMargins(margin, margin, margin, margin)
+            }
+            wv.elevation = 16f * density
+            wv.background = com.tvapp.livetv.ui.AppPaletteAppearance.pipArkaPlan(this)
+            wv.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            wv.clipToOutline = true
+            wv.foreground = if (youtubePipSesAktif) {
+                com.tvapp.livetv.ui.AppPaletteAppearance.pipAktifCerceveArkaPlani(
+                    this,
+                    displayPreferences.colorPalette,
+                )
+            } else {
+                ContextCompat.getDrawable(this, R.drawable.bg_pip_border_idle)
+            }
+        }
+    }
+
+    private fun youtubePipRozetGuncelle() {
+        if (!youtubePipAktif) {
+            binding.pipAudioBadge.visibility = View.GONE
+            return
+        }
+        val textRes = if (youtubePipSesAktif) R.string.pip_badge_audio_on else R.string.pip_badge_audio_off
+        binding.pipAudioBadge.text = getString(textRes, "YouTube")
+        binding.pipAudioBadge.visibility = View.VISIBLE
+    }
+
+    private fun youtubePipSesAyarla(pipAktif: Boolean) {
+        if (!youtubePipAktif) return
+        youtubePipSesAktif = pipAktif
+        if (pipAktif) {
+            playback.setMuted(true)
+            iptvPlayback.setMuted(true)
+            binding.youtubePipWebView.evaluateJavascript("window.setYtMuted && window.setYtMuted(false);", null)
+        } else {
+            binding.youtubePipWebView.evaluateJavascript("window.setYtMuted && window.setYtMuted(true);", null)
+            playback.setMuted(false)
+            iptvPlayback.setMuted(false)
+        }
+        youtubePipStilUygula()
+        youtubePipRozetGuncelle()
+    }
+
+    private fun youtubePipTamEkranDegistir() {
+        if (!youtubePipAktif) return
+        youtubePipTamEkran = !youtubePipTamEkran
+        youtubePipStilUygula()
+        youtubePipRozetGuncelle()
+    }
+
+    private fun youtubePipMenusuAc() {
+        if (!youtubePipAktif) return
+        val actions = listOf(
+            getString(R.string.pip_fullscreen_toggle) to { youtubePipTamEkranDegistir() },
+            getString(R.string.web_remote_pip_audio) to { youtubePipSesAyarla(!youtubePipSesAktif) },
+            getString(R.string.pip_close_action) to { youtubePipKapat() },
+        )
+        AlertDialog.Builder(this, R.style.Theme_TVApp_Dialog)
+            .setTitle("YouTube PiP")
+            .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
+                actions.getOrNull(which)?.second?.invoke()
+            }
+            .setNegativeButton(R.string.close, null)
+            .show()
     }
 
     private fun youtubePipKapat() {
         if (!youtubePipAktif) return
         youtubePipAktif = false
+        youtubePipSesAktif = false
+        youtubePipTamEkran = false
+        playback.setMuted(false)
+        iptvPlayback.setMuted(false)
+        binding.pipAudioBadge.visibility = View.GONE
         val wv = binding.youtubePipWebView
         wv.onPause()
         wv.loadUrl("about:blank")

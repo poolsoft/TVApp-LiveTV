@@ -38,4 +38,14 @@ class YoutubeAdresCozumleyiciTest {
         assertNull(YoutubeAdresCozumleyici.videoIdCoz("https://www.youtube.com/channel/UC123"))
         assertNull(YoutubeAdresCozumleyici.videoIdCoz("kisa"))
     }
+
+    @Test
+    fun embedHtmlVeOriginHata153IcinGecerliRefererIcermeli() {
+        assertEquals("https://com.tvapp.livetv", YoutubeAdresCozumleyici.embedOriginUret("com.tvapp.livetv"))
+        val html = YoutubeAdresCozumleyici.embedHtmlUret("dQw4w9WgXcQ")
+        org.junit.Assert.assertTrue(html.contains("strict-origin-when-cross-origin"))
+        org.junit.Assert.assertTrue(html.contains("https://www.youtube.com/embed/dQw4w9WgXcQ"))
+        org.junit.Assert.assertTrue(html.contains("mute=1"))
+        org.junit.Assert.assertTrue(html.contains("setYtMuted"))
+    }
 }

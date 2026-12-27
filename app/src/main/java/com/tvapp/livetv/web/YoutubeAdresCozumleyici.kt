@@ -35,7 +35,43 @@ object YoutubeAdresCozumleyici {
     }
 
     fun embedUrlUret(videoId: String): String =
-        "https://www.youtube.com/embed/$videoId?autoplay=1&playsinline=1&rel=0&modestbranding=1"
+        "https://www.youtube.com/embed/$videoId?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1"
+
+    fun embedOriginUret(packageName: String): String =
+        "https://${packageName.trim().ifBlank { "com.tvapp.livetv" }}"
+
+    fun embedHtmlUret(videoId: String): String {
+        val url = embedUrlUret(videoId)
+        return """
+            <!DOCTYPE html>
+            <html>
+            <head>
+              <meta name="viewport" content="width=device-width,initial-scale=1.0">
+              <style>html,body,iframe{margin:0;padding:0;width:100%;height:100%;background:#000;border:0;overflow:hidden}</style>
+            </head>
+            <body>
+              <iframe
+                id="ytplayer"
+                src="$url"
+                referrerpolicy="strict-origin-when-cross-origin"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                allowfullscreen>
+              </iframe>
+              <script>
+                window.setYtMuted = function(muted) {
+                  var f = document.getElementById('ytplayer');
+                  if (!f || !f.contentWindow) return;
+                  f.contentWindow.postMessage(JSON.stringify({
+                    event: 'command',
+                    func: muted ? 'mute' : 'unMute',
+                    args: []
+                  }), '*');
+                };
+              </script>
+            </body>
+            </html>
+        """.trimIndent()
+    }
 
     private fun sorguParametresi(rawQuery: String?, anahtar: String): String? {
         if (rawQuery.isNullOrBlank()) return null
