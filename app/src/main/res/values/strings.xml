@@ -1275,4 +1275,12 @@
     <string name="youtube_live_seek_forward">▶▶ 10 sn İleri</string>
     <string name="youtube_live_paused_badge">YouTube · Duraklatıldı</string>
     <string name="youtube_live_playing_badge">YouTube · Oynatılıyor</string>
+    <string name="youtube_ctrl_rewind">◀◀ -10 sn</string>
+    <string name="youtube_ctrl_play">▶ Oynat</string>
+    <string name="youtube_ctrl_pause">❚❚ Duraklat</string>
+    <string name="youtube_ctrl_forward">+10 sn ▶▶</string>
+    <string name="youtube_ctrl_live">● Canlı</string>
+    <string name="youtube_ctrl_sound_on">🔊 Ses Açık</string>
+    <string name="youtube_ctrl_sound_off">🔇 Sessiz</string>
+    <string name="youtube_ctrl_pip">⧉ PiP</string>
 </resources>

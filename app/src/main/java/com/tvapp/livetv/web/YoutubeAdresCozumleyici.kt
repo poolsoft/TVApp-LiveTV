@@ -36,7 +36,7 @@ object YoutubeAdresCozumleyici {
 
     fun embedUrlUret(videoId: String, sessizBasla: Boolean = true): String {
         val muteDegeri = if (sessizBasla) 1 else 0
-        return "https://www.youtube.com/embed/$videoId?autoplay=1&mute=$muteDegeri&controls=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1"
+        return "https://www.youtube.com/embed/$videoId?autoplay=1&mute=$muteDegeri&controls=0&playsinline=1&rel=0&modestbranding=1&enablejsapi=1"
     }
 
     fun embedOriginUret(packageName: String): String =
@@ -62,6 +62,7 @@ object YoutubeAdresCozumleyici {
               <script>
                 window.__ytPaused = false;
                 window.__ytTime = 0;
+                window.__ytDuration = 0;
                 function ytCmd(func, args) {
                   var f = document.getElementById('ytplayer');
                   if (!f || !f.contentWindow) return;
@@ -76,6 +77,7 @@ object YoutubeAdresCozumleyici {
                     var msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
                     if (!msg || !msg.info) return;
                     if (typeof msg.info.currentTime === 'number') window.__ytTime = msg.info.currentTime;
+                    if (typeof msg.info.duration === 'number') window.__ytDuration = msg.info.duration;
                     if (typeof msg.info.playerState === 'number') {
                       if (msg.info.playerState === 2) window.__ytPaused = true;
                       else if (msg.info.playerState === 1) window.__ytPaused = false;
@@ -106,6 +108,13 @@ object YoutubeAdresCozumleyici {
                   var hedef = Math.max(0, (window.__ytTime || 0) + delta);
                   window.__ytTime = hedef;
                   ytCmd('seekTo', [hedef, true]);
+                };
+                window.ytJumpLive = function() {
+                  var hedef = (window.__ytDuration && window.__ytDuration > 0) ? window.__ytDuration : 999999;
+                  window.__ytTime = hedef;
+                  ytCmd('seekTo', [hedef, true]);
+                  ytCmd('playVideo', []);
+                  window.__ytPaused = false;
                 };
               </script>
             </body>

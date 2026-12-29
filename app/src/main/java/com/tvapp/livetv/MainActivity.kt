@@ -566,6 +566,9 @@ class MainActivity : TvRemoteActivity() {
     private var youtubePipSesAktif = false
     private var youtubePipTamEkran = false
     private var youtubePipDuraklatildi = false
+    private var youtubeBaslangicTamEkran = false
+    private var youtubeKontrolBarGorunur = false
+    private var youtubeKontrolGizleJob: Job? = null
     private var youtubePipWebHazir = false
     private val healthStoreListener: (com.tvapp.livetv.web.StreamHealthResult) -> Unit = { result ->
         runOnUiThread {
@@ -810,6 +813,7 @@ class MainActivity : TvRemoteActivity() {
         setupTvOverlayLayoutHelper()
         setupIptvControls()
         setupVodPlayerControls()
+        setupYoutubeKontrolBari()
         debugLog.recordDebug("MAIN_CREATE | savedState=${savedInstanceState != null}")
         debugLog.recordDebug(
             "DEVICE_CAPABILITIES | mode=$experienceMode, " +
@@ -6622,10 +6626,16 @@ class MainActivity : TvRemoteActivity() {
 
     private fun handleBackNavigation() {
         if (youtubePipAktif) {
-            if (youtubePipTamEkran) {
-                youtubePipTamEkran = false
-                youtubePipStilUygula()
-                youtubePipRozetGuncelle()
+            if (youtubeKontrolBarGorunur) {
+                youtubeKontrolBariGizle()
+            } else if (youtubePipTamEkran) {
+                if (youtubeBaslangicTamEkran) {
+                    youtubePipKapat()
+                } else {
+                    youtubePipTamEkran = false
+                    youtubePipStilUygula()
+                    youtubePipRozetGuncelle()
+                }
             } else {
                 youtubePipKapat()
             }
@@ -7043,8 +7053,12 @@ class MainActivity : TvRemoteActivity() {
                     "code=${event.keyCode}, scan=${event.scanCode}, repeat=${event.repeatCount}, device=${event.deviceId}",
             )
         }
-        if (youtubePipAktif && youtubePipTamEkran && youtubeTamEkranTusuIsle(event)) {
-            return true
+        if (youtubePipAktif && youtubePipTamEkran) {
+            if (youtubeTamEkranTusuIsle(event)) return true
+            if (youtubeKontrolBarGorunur && event.keyCode != KeyEvent.KEYCODE_BACK) {
+                if (event.action == KeyEvent.ACTION_DOWN) youtubeKontrolZamanlayiciYenile()
+                return super.dispatchKeyEvent(event)
+            }
         }
         return remoteInputRouter.dispatch(event) { super.dispatchKeyEvent(it) }
     }
@@ -7331,6 +7345,7 @@ class MainActivity : TvRemoteActivity() {
         youtubePipAktif = true
         youtubePipSesAktif = baslangicTamEkran
         youtubePipTamEkran = baslangicTamEkran
+        youtubeBaslangicTamEkran = baslangicTamEkran
         youtubePipDuraklatildi = false
         if (baslangicTamEkran) {
             playback.setMuted(true)
@@ -7338,6 +7353,11 @@ class MainActivity : TvRemoteActivity() {
         }
         youtubePipStilUygula()
         youtubePipRozetGuncelle()
+        if (baslangicTamEkran) {
+            youtubeKontrolBariGoster(odakla = true)
+        } else {
+            youtubeKontrolBariGizle()
+        }
         wv.visibility = View.VISIBLE
         wv.onResume()
         wv.loadDataWithBaseURL(
@@ -7416,6 +7436,7 @@ class MainActivity : TvRemoteActivity() {
         }
         youtubePipStilUygula()
         youtubePipRozetGuncelle()
+        youtubeKontrolButonlariniGuncelle()
     }
 
     private fun youtubePipTamEkranDegistir() {
@@ -7423,39 +7444,173 @@ class MainActivity : TvRemoteActivity() {
         youtubePipTamEkran = !youtubePipTamEkran
         youtubePipStilUygula()
         youtubePipRozetGuncelle()
+        if (youtubePipTamEkran) {
+            youtubeKontrolBariGoster(odakla = true)
+        } else {
+            youtubeKontrolBariGizle()
+        }
+    }
+
+    private fun setupYoutubeKontrolBari() {
+        val butonlar = listOf(
+            binding.ytCtrlRewind,
+            binding.ytCtrlPlayPause,
+            binding.ytCtrlForward,
+            binding.ytCtrlLive,
+            binding.ytCtrlMute,
+            binding.ytCtrlPip,
+            binding.ytCtrlClose,
+        )
+        butonlar.forEach { btn ->
+            btn.setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus && youtubeKontrolBarGorunur) {
+                    youtubeKontrolZamanlayiciYenile()
+                }
+            }
+        }
+        binding.ytCtrlRewind.setOnClickListener {
+            youtubeSureSar(-10)
+            youtubeKontrolZamanlayiciYenile()
+        }
+        binding.ytCtrlPlayPause.setOnClickListener {
+            youtubeOynatDuraklat()
+            youtubeKontrolZamanlayiciYenile()
+        }
+        binding.ytCtrlForward.setOnClickListener {
+            youtubeSureSar(10)
+            youtubeKontrolZamanlayiciYenile()
+        }
+        binding.ytCtrlLive.setOnClickListener {
+            youtubeCanliyaAtla()
+            youtubeKontrolZamanlayiciYenile()
+        }
+        binding.ytCtrlMute.setOnClickListener {
+            youtubePipSesAyarla(!youtubePipSesAktif)
+            youtubeKontrolZamanlayiciYenile()
+        }
+        binding.ytCtrlPip.setOnClickListener {
+            youtubePipTamEkranDegistir()
+        }
+        binding.ytCtrlClose.setOnClickListener {
+            youtubePipKapat()
+        }
+    }
+
+    private fun youtubeKontrolBariGoster(odakla: Boolean = true) {
+        if (!youtubePipAktif || !youtubePipTamEkran) return
+        youtubeKontrolBarGorunur = true
+        youtubeKontrolButonlariniGuncelle()
+        binding.youtubeFullscreenControls.visibility = View.VISIBLE
+        if (odakla) {
+            binding.ytCtrlPlayPause.post {
+                if (youtubeKontrolBarGorunur && !isDestroyed) {
+                    binding.ytCtrlPlayPause.requestFocus()
+                }
+            }
+        }
+        youtubeKontrolZamanlayiciYenile()
+    }
+
+    private fun youtubeKontrolBariGizle() {
+        youtubeKontrolGizleJob?.cancel()
+        youtubeKontrolGizleJob = null
+        youtubeKontrolBarGorunur = false
+        if (::binding.isInitialized) {
+            binding.youtubeFullscreenControls.visibility = View.GONE
+        }
+    }
+
+    private fun youtubeKontrolZamanlayiciYenile() {
+        youtubeKontrolGizleJob?.cancel()
+        youtubeKontrolGizleJob = lifecycleScope.launch {
+            delay(4_500L)
+            if (!isDestroyed && youtubeKontrolBarGorunur) {
+                youtubeKontrolBariGizle()
+            }
+        }
+    }
+
+    private fun youtubeKontrolButonlariniGuncelle() {
+        if (!::binding.isInitialized) return
+        binding.ytCtrlPlayPause.setText(
+            if (youtubePipDuraklatildi) R.string.youtube_ctrl_play else R.string.youtube_ctrl_pause,
+        )
+        binding.ytCtrlMute.setText(
+            if (youtubePipSesAktif) R.string.youtube_ctrl_sound_on else R.string.youtube_ctrl_sound_off,
+        )
+        binding.ytCtrlStatus.setText(
+            if (youtubePipDuraklatildi) R.string.youtube_live_paused_badge else R.string.youtube_live_playing_badge,
+        )
+    }
+
+    private fun youtubeCanliyaAtla() {
+        if (!youtubePipAktif) return
+        youtubePipDuraklatildi = false
+        binding.youtubePipWebView.evaluateJavascript("window.ytJumpLive && window.ytJumpLive();", null)
+        youtubeKontrolButonlariniGuncelle()
+        binding.ytCtrlStatus.text = getString(R.string.youtube_ctrl_live)
     }
 
     private fun youtubeOynatDuraklat() {
         if (!youtubePipAktif) return
         youtubePipDuraklatildi = !youtubePipDuraklatildi
         binding.youtubePipWebView.evaluateJavascript("window.ytTogglePlay && window.ytTogglePlay();", null)
-        val rozet = if (youtubePipDuraklatildi) {
-            getString(R.string.youtube_live_paused_badge)
-        } else {
-            getString(R.string.youtube_live_playing_badge)
+        youtubeKontrolButonlariniGuncelle()
+        if (!youtubeKontrolBarGorunur) {
+            binding.pipAudioBadge.text = getString(
+                if (youtubePipDuraklatildi) R.string.youtube_live_paused_badge else R.string.youtube_live_playing_badge,
+            )
+            binding.pipAudioBadge.visibility = View.VISIBLE
         }
-        binding.pipAudioBadge.text = rozet
-        binding.pipAudioBadge.visibility = View.VISIBLE
     }
 
     private fun youtubeSureSar(saniye: Int) {
         if (!youtubePipAktif) return
         binding.youtubePipWebView.evaluateJavascript("window.ytSeekBy && window.ytSeekBy($saniye);", null)
         val isaret = if (saniye >= 0) "+$saniye" else "$saniye"
-        binding.pipAudioBadge.text = "YouTube · $isaret sn"
-        binding.pipAudioBadge.visibility = View.VISIBLE
+        if (youtubeKontrolBarGorunur) {
+            binding.ytCtrlStatus.text = "YouTube · $isaret sn"
+        } else {
+            binding.pipAudioBadge.text = "YouTube · $isaret sn"
+            binding.pipAudioBadge.visibility = View.VISIBLE
+        }
     }
 
     private fun youtubeTamEkranTusuIsle(event: KeyEvent): Boolean {
         val code = event.keyCode
+        if (youtubeKontrolBarGorunur) {
+            // Kontrol cubugu acikken D-Pad sol/sag/OK cubuk butonlarina gitsin; sadece medya tuslari yakalanir.
+            val medyaTusu = code in setOf(
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                KeyEvent.KEYCODE_MEDIA_PLAY,
+                KeyEvent.KEYCODE_MEDIA_PAUSE,
+                KeyEvent.KEYCODE_MEDIA_REWIND,
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+                KeyEvent.KEYCODE_VOLUME_MUTE,
+            )
+            if (!medyaTusu) return false
+            if (event.action == KeyEvent.ACTION_UP) return true
+            if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return false
+            when (code) {
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> youtubeOynatDuraklat()
+                KeyEvent.KEYCODE_MEDIA_REWIND -> youtubeSureSar(-10)
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> youtubeSureSar(10)
+                KeyEvent.KEYCODE_VOLUME_MUTE -> youtubePipSesAyarla(!youtubePipSesAktif)
+            }
+            youtubeKontrolZamanlayiciYenile()
+            return true
+        }
+
         val yonetsin = code in setOf(
             KeyEvent.KEYCODE_DPAD_CENTER,
             KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
             KeyEvent.KEYCODE_MEDIA_PLAY,
             KeyEvent.KEYCODE_MEDIA_PAUSE,
-            KeyEvent.KEYCODE_DPAD_LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT,
             KeyEvent.KEYCODE_MEDIA_REWIND,
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
             KeyEvent.KEYCODE_MENU,
@@ -7466,26 +7621,32 @@ class MainActivity : TvRemoteActivity() {
         if (event.action != KeyEvent.ACTION_DOWN) return false
 
         when (code) {
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                if (event.repeatCount == 0) {
-                    youtubeOynatDuraklat()
-                } else if (event.repeatCount == 1) {
-                    youtubePipMenusuAc()
-                }
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_MENU -> {
+                if (event.repeatCount == 0) youtubeKontrolBariGoster(odakla = true)
             }
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
             KeyEvent.KEYCODE_MEDIA_PLAY,
             KeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                if (event.repeatCount == 0) youtubeOynatDuraklat()
+                if (event.repeatCount == 0) {
+                    youtubeOynatDuraklat()
+                    youtubeKontrolBariGoster(odakla = false)
+                }
             }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                if (event.repeatCount == 0) youtubeSureSar(-10)
+                if (event.repeatCount == 0) {
+                    youtubeSureSar(-10)
+                    youtubeKontrolBariGoster(odakla = false)
+                }
             }
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                if (event.repeatCount == 0) youtubeSureSar(10)
-            }
-            KeyEvent.KEYCODE_MENU -> {
-                if (event.repeatCount == 0) youtubePipMenusuAc()
+                if (event.repeatCount == 0) {
+                    youtubeSureSar(10)
+                    youtubeKontrolBariGoster(odakla = false)
+                }
             }
             KeyEvent.KEYCODE_VOLUME_MUTE -> {
                 if (event.repeatCount == 0) youtubePipSesAyarla(!youtubePipSesAktif)
@@ -7515,9 +7676,11 @@ class MainActivity : TvRemoteActivity() {
 
     private fun youtubePipKapat() {
         if (!youtubePipAktif) return
+        youtubeKontrolBariGizle()
         youtubePipAktif = false
         youtubePipSesAktif = false
         youtubePipTamEkran = false
+        youtubeBaslangicTamEkran = false
         youtubePipDuraklatildi = false
         playback.setMuted(false)
         iptvPlayback.setMuted(false)

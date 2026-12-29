@@ -1275,4 +1275,12 @@
     <string name="youtube_live_seek_forward">▶▶ Forward 10s</string>
     <string name="youtube_live_paused_badge">YouTube · Paused</string>
     <string name="youtube_live_playing_badge">YouTube · Playing</string>
+    <string name="youtube_ctrl_rewind">◀◀ -10s</string>
+    <string name="youtube_ctrl_play">▶ Play</string>
+    <string name="youtube_ctrl_pause">❚❚ Pause</string>
+    <string name="youtube_ctrl_forward">+10s ▶▶</string>
+    <string name="youtube_ctrl_live">● Live</string>
+    <string name="youtube_ctrl_sound_on">🔊 Sound On</string>
+    <string name="youtube_ctrl_sound_off">🔇 Muted</string>
+    <string name="youtube_ctrl_pip">⧉ PiP</string>
 </resources>
