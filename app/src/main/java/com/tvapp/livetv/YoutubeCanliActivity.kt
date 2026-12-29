@@ -71,8 +71,10 @@ class YoutubeCanliActivity : AppCompatActivity() {
         )
 
         binding.ytChannelsRecycler.layoutManager = LinearLayoutManager(this)
+        binding.ytChannelsRecycler.itemAnimator = null
         binding.ytChannelsRecycler.adapter = abonelikAdapter
         binding.ytLiveRecycler.layoutManager = LinearLayoutManager(this)
+        binding.ytLiveRecycler.itemAnimator = null
         binding.ytLiveRecycler.adapter = canliAdapter
 
         binding.ytCloseButton.setOnClickListener { finish() }
@@ -115,19 +117,23 @@ class YoutubeCanliActivity : AppCompatActivity() {
         ilkOdagiVer()
     }
 
-    private fun listeleriGuncelle() {
+    private fun listeleriGuncelle(solSirayiKoru: Boolean = false) {
         val canliMap = sonCanlilar.associateBy { it.kanalId }
         val kanalLogolari = sonKanallar.associate { it.kanalId to it.logoUrl }
-        val siraliKanallar = sonKanallar.sortedWith(
-            compareByDescending<YoutubeTakipKanali> { canliMap.containsKey(it.kanalId) }
-                .thenByDescending { it.favori }
-                .thenBy { it.ad.lowercase() },
-        )
 
         binding.ytLeftHeader.text = getString(R.string.youtube_live_left_header, sonKanallar.size)
         binding.ytRightHeader.text = getString(R.string.youtube_live_right_header, sonCanlilar.size)
 
-        abonelikAdapter.submitList(siraliKanallar, canliMap.keys)
+        if (solSirayiKoru && abonelikAdapter.itemCount > 0) {
+            abonelikAdapter.canliIdleriGuncelle(canliMap.keys)
+        } else {
+            val siraliKanallar = sonKanallar.sortedWith(
+                compareByDescending<YoutubeTakipKanali> { canliMap.containsKey(it.kanalId) }
+                    .thenByDescending { it.favori }
+                    .thenBy { it.ad.lowercase() },
+            )
+            abonelikAdapter.submitList(siraliKanallar, canliMap.keys)
+        }
         canliAdapter.submitList(sonCanlilar, kanalLogolari)
 
         binding.ytLeftEmpty.visibility = if (sonKanallar.isEmpty()) View.VISIBLE else View.GONE
@@ -169,7 +175,7 @@ class YoutubeCanliActivity : AppCompatActivity() {
         taramaJob?.cancel()
         binding.ytLiveSubtitle.text = getString(R.string.youtube_live_scanning, favoriler.size)
         binding.ytLoadingBar.visibility = View.VISIBLE
-        listeleriGuncelle()
+        binding.ytEmptyText.visibility = View.GONE
 
         taramaJob = lifecycleScope.launch {
             val canlilar = withContext(Dispatchers.IO) {
@@ -184,21 +190,23 @@ class YoutubeCanliActivity : AppCompatActivity() {
                 favoriler.size,
                 sonCanlilar.size,
             )
-            listeleriGuncelle()
-            ilkOdagiVer()
+            listeleriGuncelle(solSirayiKoru = true)
         }
     }
 
     private fun tekKanalCanliKontrolEtVeAc(kanal: YoutubeTakipKanali) {
         val mevcutCanli = sonCanlilar.firstOrNull { it.kanalId == kanal.kanalId }
         if (mevcutCanli != null) {
-            listeleriGuncelle()
-            binding.ytLiveRecycler.post {
-                binding.ytLiveRecycler.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
-            }
+            listeleriGuncelle(solSirayiKoru = true)
+            binding.ytLiveSubtitle.text = getString(
+                R.string.youtube_live_ready_subtitle,
+                sonKanallar.size,
+                sonCanlilar.size,
+            )
             return
         }
         binding.ytLoadingBar.visibility = View.VISIBLE
+        binding.ytEmptyText.visibility = View.GONE
         lifecycleScope.launch {
             val yayin = withContext(Dispatchers.IO) {
                 YoutubeCanliTarayici.canliYayinKontrolEt(kanal)
@@ -207,19 +215,26 @@ class YoutubeCanliActivity : AppCompatActivity() {
             binding.ytLoadingBar.visibility = View.GONE
             YoutubeCanliTarayici.onbellekTekKanalGuncelle(kanal.kanalId, yayin)
             sonCanlilar = YoutubeCanliTarayici.onbellekYayinlariOku()
-            listeleriGuncelle()
-            if (yayin != null) {
-                val hedefPos = sonCanlilar.indexOfFirst { it.kanalId == kanal.kanalId }.coerceAtLeast(0)
-                binding.ytLiveRecycler.post {
-                    binding.ytLiveRecycler.scrollToPosition(hedefPos)
-                    binding.ytLiveRecycler.findViewHolderForAdapterPosition(hedefPos)?.itemView?.requestFocus()
-                }
-            } else {
+            listeleriGuncelle(solSirayiKoru = true)
+            binding.ytLiveSubtitle.text = getString(
+                R.string.youtube_live_ready_subtitle,
+                sonKanallar.size,
+                sonCanlilar.size,
+            )
+            if (yayin == null) {
                 Toast.makeText(
                     this@YoutubeCanliActivity,
                     getString(R.string.youtube_live_channel_offline, kanal.ad),
                     Toast.LENGTH_SHORT,
                 ).show()
+            }
+            // Odak sol listedeki ayni kanalda kalir; kullanici isterse sag okla canli yayina gecer.
+            if (currentFocus == null || !binding.ytChannelsRecycler.hasFocus()) {
+                binding.ytChannelsRecycler.post {
+                    binding.ytChannelsRecycler.findViewHolderForItemId(kanal.kanalId.hashCode().toLong())
+                        ?.itemView
+                        ?.requestFocus()
+                }
             }
         }
     }
@@ -530,7 +545,35 @@ class YoutubeCanliActivity : AppCompatActivity() {
         private var ogeler: List<YoutubeTakipKanali> = emptyList()
         private var canliIdler: Set<String> = emptySet()
 
+        init {
+            setHasStableIds(true)
+        }
+
+        override fun getItemId(position: Int): Long = ogeler[position].kanalId.hashCode().toLong()
+
+        fun canliIdleriGuncelle(yeniCanliIdler: Set<String>) {
+            val eski = canliIdler
+            canliIdler = yeniCanliIdler
+            ogeler.forEachIndexed { index, kanal ->
+                if (eski.contains(kanal.kanalId) != yeniCanliIdler.contains(kanal.kanalId)) {
+                    notifyItemChanged(index)
+                }
+            }
+        }
+
         fun submitList(yeniListe: List<YoutubeTakipKanali>, canliKanalIdleri: Set<String>) {
+            if (ogeler.size == yeniListe.size && ogeler.map { it.kanalId } == yeniListe.map { it.kanalId }) {
+                val eskiOgeler = ogeler
+                val eskiCanli = canliIdler
+                ogeler = yeniListe
+                canliIdler = canliKanalIdleri
+                for (i in yeniListe.indices) {
+                    if (eskiOgeler[i] != yeniListe[i] || eskiCanli.contains(yeniListe[i].kanalId) != canliKanalIdleri.contains(yeniListe[i].kanalId)) {
+                        notifyItemChanged(i)
+                    }
+                }
+                return
+            }
             ogeler = yeniListe
             canliIdler = canliKanalIdleri
             notifyDataSetChanged()
@@ -670,6 +713,12 @@ class YoutubeCanliActivity : AppCompatActivity() {
 
         private var ogeler: List<YoutubeCanliYayin> = emptyList()
         private var kanalLogolari: Map<String, String> = emptyMap()
+
+        init {
+            setHasStableIds(true)
+        }
+
+        override fun getItemId(position: Int): Long = ogeler[position].videoId.hashCode().toLong()
 
         fun submitList(yeniListe: List<YoutubeCanliYayin>, logolar: Map<String, String>) {
             ogeler = yeniListe
