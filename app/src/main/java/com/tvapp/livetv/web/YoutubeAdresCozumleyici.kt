@@ -36,7 +36,7 @@ object YoutubeAdresCozumleyici {
 
     fun embedUrlUret(videoId: String, sessizBasla: Boolean = true): String {
         val muteDegeri = if (sessizBasla) 1 else 0
-        return "https://www.youtube.com/embed/$videoId?autoplay=1&mute=$muteDegeri&playsinline=1&rel=0&modestbranding=1&enablejsapi=1"
+        return "https://www.youtube.com/embed/$videoId?autoplay=1&mute=$muteDegeri&controls=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1"
     }
 
     fun embedOriginUret(packageName: String): String =
@@ -60,14 +60,52 @@ object YoutubeAdresCozumleyici {
                 allowfullscreen>
               </iframe>
               <script>
-                window.setYtMuted = function(muted) {
+                window.__ytPaused = false;
+                window.__ytTime = 0;
+                function ytCmd(func, args) {
                   var f = document.getElementById('ytplayer');
                   if (!f || !f.contentWindow) return;
                   f.contentWindow.postMessage(JSON.stringify({
                     event: 'command',
-                    func: muted ? 'mute' : 'unMute',
-                    args: []
+                    func: func,
+                    args: args || []
                   }), '*');
+                }
+                window.addEventListener('message', function(ev) {
+                  try {
+                    var msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+                    if (!msg || !msg.info) return;
+                    if (typeof msg.info.currentTime === 'number') window.__ytTime = msg.info.currentTime;
+                    if (typeof msg.info.playerState === 'number') {
+                      if (msg.info.playerState === 2) window.__ytPaused = true;
+                      else if (msg.info.playerState === 1) window.__ytPaused = false;
+                    }
+                  } catch(e) {}
+                });
+                (function(){
+                  var f = document.getElementById('ytplayer');
+                  if (f) f.addEventListener('load', function() {
+                    if (f.contentWindow) {
+                      f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*');
+                    }
+                  });
+                })();
+                window.setYtMuted = function(muted) {
+                  ytCmd(muted ? 'mute' : 'unMute', []);
+                };
+                window.ytTogglePlay = function() {
+                  if (window.__ytPaused) {
+                    ytCmd('playVideo', []);
+                    window.__ytPaused = false;
+                  } else {
+                    ytCmd('pauseVideo', []);
+                    window.__ytPaused = true;
+                  }
+                };
+                window.ytSeekBy = function(delta) {
+                  var hedef = Math.max(0, (window.__ytTime || 0) + delta);
+                  window.__ytTime = hedef;
+                  ytCmd('seekTo', [hedef, true]);
                 };
               </script>
             </body>

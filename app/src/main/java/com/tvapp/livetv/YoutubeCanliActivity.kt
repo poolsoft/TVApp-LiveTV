@@ -1,5 +1,6 @@
 package com.tvapp.livetv
 
+import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
@@ -75,8 +76,7 @@ class YoutubeCanliActivity : AppCompatActivity() {
         binding.ytLiveRecycler.adapter = canliAdapter
 
         binding.ytCloseButton.setOnClickListener { finish() }
-        binding.ytRefreshButton.setOnClickListener { akilliTaramaBaslat(zorlaYenile = true, tumunuTara = false) }
-        binding.ytScanAllButton.setOnClickListener { akilliTaramaBaslat(zorlaYenile = true, tumunuTara = true) }
+        binding.ytRefreshButton.setOnClickListener { favorileriTara() }
         binding.ytAddButton.setOnClickListener { kanalEkleDialoguAc() }
         binding.ytGoogleButton.setOnClickListener { googleMenusuAc() }
 
@@ -101,20 +101,18 @@ class YoutubeCanliActivity : AppCompatActivity() {
 
     private fun ekraniIlklendir() {
         sonKanallar = store.kanallariOku()
-        if (YoutubeCanliTarayici.onbellekGecerliMi()) {
-            sonCanlilar = YoutubeCanliTarayici.onbellekYayinlariOku()
-            listeleriGuncelle()
-            binding.ytLiveSubtitle.text = getString(
-                R.string.youtube_live_cached_badge,
-                sonKanallar.size,
-                sonCanlilar.size,
-            )
-            ilkOdagiVer()
+        sonCanlilar = if (YoutubeCanliTarayici.onbellekGecerliMi()) {
+            YoutubeCanliTarayici.onbellekYayinlariOku()
         } else {
-            sonCanlilar = emptyList()
-            listeleriGuncelle()
-            akilliTaramaBaslat(zorlaYenile = false, tumunuTara = false)
+            emptyList()
         }
+        listeleriGuncelle()
+        binding.ytLiveSubtitle.text = getString(
+            R.string.youtube_live_ready_subtitle,
+            sonKanallar.size,
+            sonCanlilar.size,
+        )
+        ilkOdagiVer()
     }
 
     private fun listeleriGuncelle() {
@@ -161,41 +159,29 @@ class YoutubeCanliActivity : AppCompatActivity() {
         }
     }
 
-    private fun akilliTaramaBaslat(zorlaYenile: Boolean, tumunuTara: Boolean) {
-        taramaJob?.cancel()
+    private fun favorileriTara() {
         sonKanallar = store.kanallariOku()
-        if (sonKanallar.isEmpty()) {
-            sonCanlilar = emptyList()
-            binding.ytLoadingBar.visibility = View.GONE
-            binding.ytLiveSubtitle.text = getString(R.string.youtube_live_subtitle, 0, 0)
-            listeleriGuncelle()
-            binding.ytAddButton.requestFocus()
+        val favoriler = sonKanallar.filter { it.favori }
+        if (favoriler.isEmpty()) {
+            Toast.makeText(this, R.string.youtube_live_no_favorites_toast, Toast.LENGTH_LONG).show()
             return
         }
-
-        val hedefKanallar = if (tumunuTara) {
-            sonKanallar
-        } else {
-            YoutubeCanliTarayici.akilliTaramaListesiSec(sonKanallar)
-        }
-        binding.ytLiveSubtitle.text = getString(R.string.youtube_live_scanning, hedefKanallar.size)
+        taramaJob?.cancel()
+        binding.ytLiveSubtitle.text = getString(R.string.youtube_live_scanning, favoriler.size)
         binding.ytLoadingBar.visibility = View.VISIBLE
         listeleriGuncelle()
 
         taramaJob = lifecycleScope.launch {
             val canlilar = withContext(Dispatchers.IO) {
-                YoutubeCanliTarayici.topluCanliTara(hedefKanallar)
+                YoutubeCanliTarayici.topluCanliTara(favoriler)
             }
             if (isFinishing || isDestroyed) return@launch
-            YoutubeCanliTarayici.onbellekGuncelle(
-                yayinlar = canlilar,
-                tamDegistir = tumunuTara || zorlaYenile,
-            )
+            YoutubeCanliTarayici.onbellekGuncelle(yayinlar = canlilar, tamDegistir = false)
             sonCanlilar = YoutubeCanliTarayici.onbellekYayinlariOku()
             binding.ytLoadingBar.visibility = View.GONE
             binding.ytLiveSubtitle.text = getString(
                 R.string.youtube_live_subtitle,
-                hedefKanallar.size,
+                favoriler.size,
                 sonCanlilar.size,
             )
             listeleriGuncelle()
@@ -206,7 +192,10 @@ class YoutubeCanliActivity : AppCompatActivity() {
     private fun tekKanalCanliKontrolEtVeAc(kanal: YoutubeTakipKanali) {
         val mevcutCanli = sonCanlilar.firstOrNull { it.kanalId == kanal.kanalId }
         if (mevcutCanli != null) {
-            yayiniAc(mevcutCanli.videoId, tamEkran = true)
+            listeleriGuncelle()
+            binding.ytLiveRecycler.post {
+                binding.ytLiveRecycler.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+            }
             return
         }
         binding.ytLoadingBar.visibility = View.VISIBLE
@@ -220,7 +209,11 @@ class YoutubeCanliActivity : AppCompatActivity() {
             sonCanlilar = YoutubeCanliTarayici.onbellekYayinlariOku()
             listeleriGuncelle()
             if (yayin != null) {
-                yayiniAc(yayin.videoId, tamEkran = true)
+                val hedefPos = sonCanlilar.indexOfFirst { it.kanalId == kanal.kanalId }.coerceAtLeast(0)
+                binding.ytLiveRecycler.post {
+                    binding.ytLiveRecycler.scrollToPosition(hedefPos)
+                    binding.ytLiveRecycler.findViewHolderForAdapterPosition(hedefPos)?.itemView?.requestFocus()
+                }
             } else {
                 Toast.makeText(
                     this@YoutubeCanliActivity,
@@ -277,8 +270,12 @@ class YoutubeCanliActivity : AppCompatActivity() {
     private fun yayiniAc(videoId: String, tamEkran: Boolean) {
         val iletildi = WebAdminHost.youtubePipIstegiGonder(videoId, tamEkran = tamEkran)
         if (!iletildi) {
-            Toast.makeText(this, R.string.youtube_live_player_not_ready, Toast.LENGTH_SHORT).show()
-            return
+            val intent = Intent(this, MainActivity::class.java).apply {
+                putExtra(MainActivity.EXTRA_YOUTUBE_VIDEO_ID, videoId)
+                putExtra(MainActivity.EXTRA_YOUTUBE_FULLSCREEN, tamEkran)
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            startActivity(intent)
         }
         finish()
     }
@@ -332,7 +329,8 @@ class YoutubeCanliActivity : AppCompatActivity() {
                         getString(R.string.youtube_live_channel_added, cozulmus.ad),
                         Toast.LENGTH_SHORT,
                     ).show()
-                    akilliTaramaBaslat(zorlaYenile = true, tumunuTara = false)
+                    sonKanallar = store.kanallariOku()
+                    tekKanalCanliKontrolEtVeAc(cozulmus)
                 }
             }
         }
@@ -512,7 +510,7 @@ class YoutubeCanliActivity : AppCompatActivity() {
                     getString(R.string.youtube_live_oauth_synced, toplam, eklenen),
                     Toast.LENGTH_SHORT,
                 ).show()
-                akilliTaramaBaslat(zorlaYenile = true, tumunuTara = false)
+                ekraniIlklendir()
             }.onFailure { hata ->
                 Toast.makeText(
                     this@YoutubeCanliActivity,

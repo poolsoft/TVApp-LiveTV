@@ -53,21 +53,7 @@
             android:focusable="true"
             android:paddingHorizontal="12dp"
             android:paddingVertical="8dp"
-            android:text="@string/youtube_live_refresh"
-            android:textColor="@color/text_primary"
-            android:textSize="13sp" />
-
-        <Button
-            android:id="@+id/yt_scan_all_button"
-            style="@style/Widget.AppCompat.Button.Borderless"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/bg_focusable"
-            android:focusable="true"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="8dp"
-            android:text="@string/youtube_live_scan_all"
+            android:text="@string/youtube_live_scan_favorites"
             android:textColor="@color/text_primary"
             android:textSize="13sp" />
 

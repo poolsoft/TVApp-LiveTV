@@ -79,9 +79,12 @@ class YoutubeCanliTarayiciTest {
     }
 
     @Test
-    fun `embedHtmlUret sessizBasla false iken mute sifir uretir`() {
+    fun `embedHtmlUret sessizBasla false iken mute sifir ve kontrolleri uretir`() {
         val html = YoutubeAdresCozumleyici.embedHtmlUret("dQw4w9WgXcQ", sessizBasla = false)
         assertTrue(html.contains("mute=0"))
+        assertTrue(html.contains("controls=1"))
+        assertTrue(html.contains("ytTogglePlay"))
+        assertTrue(html.contains("ytSeekBy"))
     }
 
     @Test

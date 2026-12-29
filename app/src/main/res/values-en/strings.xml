@@ -1266,5 +1266,13 @@
     <string name="youtube_live_fav_remove">★ Remove from Favorites</string>
     <string name="youtube_live_check_now">Check Live Now</string>
     <string name="youtube_live_cached_badge">%1$d subscriptions · %2$d live (cached)</string>
-    <string name="youtube_live_smart_scan_info">%1$d subscriptions ready. Press OK on any channel on the left to check it, or choose Scan All above.</string>
+    <string name="youtube_live_smart_scan_info">%1$d subscriptions ready. Press OK on any channel on the left to check it, or choose Scan Favorites above.</string>
+    <string name="youtube_live_scan_favorites">★ Scan Favorites</string>
+    <string name="youtube_live_no_favorites_toast">First mark favorite channels on the left using Long OK.</string>
+    <string name="youtube_live_ready_subtitle">%1$d subscriptions · %2$d live (0 quota)</string>
+    <string name="youtube_live_play_pause">▶/❚❚ Play / Pause</string>
+    <string name="youtube_live_seek_back">◀◀ Back 10s</string>
+    <string name="youtube_live_seek_forward">▶▶ Forward 10s</string>
+    <string name="youtube_live_paused_badge">YouTube · Paused</string>
+    <string name="youtube_live_playing_badge">YouTube · Playing</string>
 </resources>

@@ -166,6 +166,8 @@ class MainActivity : TvRemoteActivity() {
         const val EXTRA_VOD_START_OVER = "com.tvapp.livetv.extra.VOD_START_OVER"
         const val EXTRA_LIVE_MODE = "com.tvapp.livetv.extra.LIVE_MODE"
         const val EXTRA_LIVE_TARGET_SOURCE = "com.tvapp.livetv.extra.LIVE_TARGET_SOURCE"
+        const val EXTRA_YOUTUBE_VIDEO_ID = "com.tvapp.livetv.extra.YOUTUBE_VIDEO_ID"
+        const val EXTRA_YOUTUBE_FULLSCREEN = "com.tvapp.livetv.extra.YOUTUBE_FULLSCREEN"
         const val MODE_PREFS = "playback-mode"
         const val LAST_VOD_KEY = "last-vod-key"
         private const val LAST_LIVE_KEY = "last-live-key"
@@ -563,6 +565,7 @@ class MainActivity : TvRemoteActivity() {
     private var youtubePipAktif = false
     private var youtubePipSesAktif = false
     private var youtubePipTamEkran = false
+    private var youtubePipDuraklatildi = false
     private var youtubePipWebHazir = false
     private val healthStoreListener: (com.tvapp.livetv.web.StreamHealthResult) -> Unit = { result ->
         runOnUiThread {
@@ -1116,6 +1119,7 @@ class MainActivity : TvRemoteActivity() {
         // Cold-start deep link from VodHomeActivity (singleTop may deliver via
         // onCreate instead of onNewIntent when the task is freshly created).
         handleVodSourceDeepLink(intent)
+        handleYoutubeIntent(intent)
         recordPerformance("activity_create", activityStartAt, "mode=$experienceMode")
     }
 
@@ -7039,6 +7043,9 @@ class MainActivity : TvRemoteActivity() {
                     "code=${event.keyCode}, scan=${event.scanCode}, repeat=${event.repeatCount}, device=${event.deviceId}",
             )
         }
+        if (youtubePipAktif && youtubePipTamEkran && youtubeTamEkranTusuIsle(event)) {
+            return true
+        }
         return remoteInputRouter.dispatch(event) { super.dispatchKeyEvent(it) }
     }
 
@@ -7197,6 +7204,7 @@ class MainActivity : TvRemoteActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (handleYoutubeIntent(intent)) return
         handleVodSourceDeepLink(intent)
         val requestedUri = intent.getStringExtra(TvChannelViewActivity.EXTRA_TIF_CHANNEL_URI)
         if (requestedUri != null) {
@@ -7286,6 +7294,20 @@ class MainActivity : TvRemoteActivity() {
         }
     }
 
+    private fun handleYoutubeIntent(intent: Intent?): Boolean {
+        val videoId = intent?.getStringExtra(EXTRA_YOUTUBE_VIDEO_ID)?.trim().orEmpty()
+        if (videoId.isBlank()) return false
+        val tamEkran = intent?.getBooleanExtra(EXTRA_YOUTUBE_FULLSCREEN, true) ?: true
+        intent?.removeExtra(EXTRA_YOUTUBE_VIDEO_ID)
+        intent?.removeExtra(EXTRA_YOUTUBE_FULLSCREEN)
+        binding.youtubePipWebView.post {
+            if (!isDestroyed) {
+                youtubePipBaslat(videoId, baslangicTamEkran = tamEkran)
+            }
+        }
+        return true
+    }
+
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
     private fun youtubePipBaslat(videoId: String, baslangicTamEkran: Boolean = false) {
         if (iptvOverlayActive) stopIptvOverlay()
@@ -7309,6 +7331,7 @@ class MainActivity : TvRemoteActivity() {
         youtubePipAktif = true
         youtubePipSesAktif = baslangicTamEkran
         youtubePipTamEkran = baslangicTamEkran
+        youtubePipDuraklatildi = false
         if (baslangicTamEkran) {
             playback.setMuted(true)
             iptvPlayback.setMuted(true)
@@ -7402,9 +7425,81 @@ class MainActivity : TvRemoteActivity() {
         youtubePipRozetGuncelle()
     }
 
+    private fun youtubeOynatDuraklat() {
+        if (!youtubePipAktif) return
+        youtubePipDuraklatildi = !youtubePipDuraklatildi
+        binding.youtubePipWebView.evaluateJavascript("window.ytTogglePlay && window.ytTogglePlay();", null)
+        val rozet = if (youtubePipDuraklatildi) {
+            getString(R.string.youtube_live_paused_badge)
+        } else {
+            getString(R.string.youtube_live_playing_badge)
+        }
+        binding.pipAudioBadge.text = rozet
+        binding.pipAudioBadge.visibility = View.VISIBLE
+    }
+
+    private fun youtubeSureSar(saniye: Int) {
+        if (!youtubePipAktif) return
+        binding.youtubePipWebView.evaluateJavascript("window.ytSeekBy && window.ytSeekBy($saniye);", null)
+        val isaret = if (saniye >= 0) "+$saniye" else "$saniye"
+        binding.pipAudioBadge.text = "YouTube · $isaret sn"
+        binding.pipAudioBadge.visibility = View.VISIBLE
+    }
+
+    private fun youtubeTamEkranTusuIsle(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        val yonetsin = code in setOf(
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_PLAY,
+            KeyEvent.KEYCODE_MEDIA_PAUSE,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_MEDIA_REWIND,
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+            KeyEvent.KEYCODE_MENU,
+            KeyEvent.KEYCODE_VOLUME_MUTE,
+        )
+        if (!yonetsin) return false
+        if (event.action == KeyEvent.ACTION_UP) return true
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                if (event.repeatCount == 0) {
+                    youtubeOynatDuraklat()
+                } else if (event.repeatCount == 1) {
+                    youtubePipMenusuAc()
+                }
+            }
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_PLAY,
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                if (event.repeatCount == 0) youtubeOynatDuraklat()
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                if (event.repeatCount == 0) youtubeSureSar(-10)
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                if (event.repeatCount == 0) youtubeSureSar(10)
+            }
+            KeyEvent.KEYCODE_MENU -> {
+                if (event.repeatCount == 0) youtubePipMenusuAc()
+            }
+            KeyEvent.KEYCODE_VOLUME_MUTE -> {
+                if (event.repeatCount == 0) youtubePipSesAyarla(!youtubePipSesAktif)
+            }
+        }
+        return true
+    }
+
     private fun youtubePipMenusuAc() {
         if (!youtubePipAktif) return
         val actions = listOf(
+            getString(R.string.youtube_live_play_pause) to { youtubeOynatDuraklat() },
+            getString(R.string.youtube_live_seek_back) to { youtubeSureSar(-10) },
+            getString(R.string.youtube_live_seek_forward) to { youtubeSureSar(10) },
             getString(R.string.pip_fullscreen_toggle) to { youtubePipTamEkranDegistir() },
             getString(R.string.web_remote_pip_audio) to { youtubePipSesAyarla(!youtubePipSesAktif) },
             getString(R.string.pip_close_action) to { youtubePipKapat() },
@@ -7423,6 +7518,7 @@ class MainActivity : TvRemoteActivity() {
         youtubePipAktif = false
         youtubePipSesAktif = false
         youtubePipTamEkran = false
+        youtubePipDuraklatildi = false
         playback.setMuted(false)
         iptvPlayback.setMuted(false)
         binding.pipAudioBadge.visibility = View.GONE

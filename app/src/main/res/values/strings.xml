@@ -1266,5 +1266,13 @@
     <string name="youtube_live_fav_remove">★ Favorilerden Çıkar</string>
     <string name="youtube_live_check_now">Canlı Yayın Kontrol Et</string>
     <string name="youtube_live_cached_badge">%1$d abonelik · %2$d canlı (önbellekten)</string>
-    <string name="youtube_live_smart_scan_info">%1$d abonelik hazır. Soldan bir kanala OK basarak anında kontrol edebilir veya üstten Tümünü Tara diyebilirsiniz.</string>
+    <string name="youtube_live_smart_scan_info">%1$d abonelik hazır. Soldan bir kanala OK basarak anında kontrol edebilir veya ★ Favorileri Tara diyebilirsiniz.</string>
+    <string name="youtube_live_scan_favorites">★ Favorileri Tara</string>
+    <string name="youtube_live_no_favorites_toast">Önce soldaki listeden uzun OK ile favori kanal ekleyin.</string>
+    <string name="youtube_live_ready_subtitle">%1$d abonelik · %2$d canlı (0 kota)</string>
+    <string name="youtube_live_play_pause">▶/❚❚ Oynat / Duraklat</string>
+    <string name="youtube_live_seek_back">◀◀ 10 sn Geri</string>
+    <string name="youtube_live_seek_forward">▶▶ 10 sn İleri</string>
+    <string name="youtube_live_paused_badge">YouTube · Duraklatıldı</string>
+    <string name="youtube_live_playing_badge">YouTube · Oynatılıyor</string>
 </resources>
