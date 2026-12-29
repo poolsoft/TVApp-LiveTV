@@ -65,8 +65,8 @@ class YoutubeCanliActivity : AppCompatActivity() {
             onOdak = { binding.ytHintBar.text = getString(R.string.youtube_live_left_hint_bar) },
         )
         canliAdapter = CanliYayinAdapter(
-            onTamEkran = { yayin -> yayiniAc(yayin.videoId, tamEkran = true) },
-            onPip = { yayin -> yayiniAc(yayin.videoId, tamEkran = false) },
+            onTamEkran = { yayin -> yayiniAc(yayin, tamEkran = true) },
+            onPip = { yayin -> yayiniAc(yayin, tamEkran = false) },
             onOdak = { binding.ytHintBar.text = getString(R.string.youtube_live_right_hint_bar) },
         )
 
@@ -282,12 +282,22 @@ class YoutubeCanliActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun yayiniAc(videoId: String, tamEkran: Boolean) {
-        val iletildi = WebAdminHost.youtubePipIstegiGonder(videoId, tamEkran = tamEkran)
+    private fun yayiniAc(yayin: YoutubeCanliYayin, tamEkran: Boolean) {
+        val logoUrl = sonKanallar.firstOrNull { it.kanalId == yayin.kanalId }?.logoUrl.orEmpty()
+        val iletildi = WebAdminHost.youtubePipIstegiGonder(
+            videoId = yayin.videoId,
+            tamEkran = tamEkran,
+            baslik = yayin.yayinBasligi,
+            kanalAdi = yayin.kanalAdi,
+            logoUrl = logoUrl,
+        )
         if (!iletildi) {
             val intent = Intent(this, MainActivity::class.java).apply {
-                putExtra(MainActivity.EXTRA_YOUTUBE_VIDEO_ID, videoId)
+                putExtra(MainActivity.EXTRA_YOUTUBE_VIDEO_ID, yayin.videoId)
                 putExtra(MainActivity.EXTRA_YOUTUBE_FULLSCREEN, tamEkran)
+                putExtra(MainActivity.EXTRA_YOUTUBE_TITLE, yayin.yayinBasligi)
+                putExtra(MainActivity.EXTRA_YOUTUBE_CHANNEL, yayin.kanalAdi)
+                putExtra(MainActivity.EXTRA_YOUTUBE_LOGO, logoUrl)
                 addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
             startActivity(intent)

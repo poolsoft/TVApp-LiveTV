@@ -1,6 +1,7 @@
 package com.tvapp.livetv
 
 import android.app.PictureInPictureParams
+import coil.load
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.content.pm.PackageManager
@@ -168,6 +169,9 @@ class MainActivity : TvRemoteActivity() {
         const val EXTRA_LIVE_TARGET_SOURCE = "com.tvapp.livetv.extra.LIVE_TARGET_SOURCE"
         const val EXTRA_YOUTUBE_VIDEO_ID = "com.tvapp.livetv.extra.YOUTUBE_VIDEO_ID"
         const val EXTRA_YOUTUBE_FULLSCREEN = "com.tvapp.livetv.extra.YOUTUBE_FULLSCREEN"
+        const val EXTRA_YOUTUBE_TITLE = "com.tvapp.livetv.extra.YOUTUBE_TITLE"
+        const val EXTRA_YOUTUBE_CHANNEL = "com.tvapp.livetv.extra.YOUTUBE_CHANNEL"
+        const val EXTRA_YOUTUBE_LOGO = "com.tvapp.livetv.extra.YOUTUBE_LOGO"
         const val MODE_PREFS = "playback-mode"
         const val LAST_VOD_KEY = "last-vod-key"
         private const val LAST_LIVE_KEY = "last-live-key"
@@ -554,11 +558,17 @@ class MainActivity : TvRemoteActivity() {
             if (!isDestroyed) webKumandaTusuUygula(keyCode, longPress)
         }
     }
-    private val webYoutubePipDinleyicisi: (String?, Boolean) -> Unit = { videoId, tamEkran ->
+    private val webYoutubePipDinleyicisi: (com.tvapp.livetv.web.WebAdminHost.YoutubeOynatmaIstegi) -> Unit = { istek ->
         runOnUiThread {
             if (!isDestroyed) {
-                if (videoId.isNullOrBlank()) youtubePipKapat()
-                else youtubePipBaslat(videoId, baslangicTamEkran = tamEkran)
+                if (istek.videoId.isNullOrBlank()) youtubePipKapat()
+                else youtubePipBaslat(
+                    videoId = istek.videoId,
+                    baslangicTamEkran = istek.tamEkran,
+                    baslik = istek.baslik,
+                    kanalAdi = istek.kanalAdi,
+                    logoUrl = istek.logoUrl,
+                )
             }
         }
     }
@@ -567,6 +577,7 @@ class MainActivity : TvRemoteActivity() {
     private var youtubePipTamEkran = false
     private var youtubePipDuraklatildi = false
     private var youtubeBaslangicTamEkran = false
+    private var youtubeAlttakiKanalDurduruldu = false
     private var youtubeKontrolBarGorunur = false
     private var youtubeKontrolGizleJob: Job? = null
     private var youtubePipWebHazir = false
@@ -1427,6 +1438,10 @@ class MainActivity : TvRemoteActivity() {
      * ekran siyah kaldi, OK ile VOD ekrani geliyor").
      */
     private fun selectChannel(channel: LiveChannel, recordHistory: Boolean, autoTune: Boolean = false) {
+        if (youtubePipAktif && youtubePipTamEkran) {
+            currentChannel = channel
+            return
+        }
         when (PlaybackRules.vodModeGate(vodMode, channel, autoTune)) {
             PlaybackRules.VodModeGate.Block -> {
                 debugLog.recordDebug(
@@ -7312,18 +7327,81 @@ class MainActivity : TvRemoteActivity() {
         val videoId = intent?.getStringExtra(EXTRA_YOUTUBE_VIDEO_ID)?.trim().orEmpty()
         if (videoId.isBlank()) return false
         val tamEkran = intent?.getBooleanExtra(EXTRA_YOUTUBE_FULLSCREEN, true) ?: true
+        val baslik = intent?.getStringExtra(EXTRA_YOUTUBE_TITLE).orEmpty()
+        val kanalAdi = intent?.getStringExtra(EXTRA_YOUTUBE_CHANNEL).orEmpty()
+        val logoUrl = intent?.getStringExtra(EXTRA_YOUTUBE_LOGO).orEmpty()
         intent?.removeExtra(EXTRA_YOUTUBE_VIDEO_ID)
         intent?.removeExtra(EXTRA_YOUTUBE_FULLSCREEN)
+        intent?.removeExtra(EXTRA_YOUTUBE_TITLE)
+        intent?.removeExtra(EXTRA_YOUTUBE_CHANNEL)
+        intent?.removeExtra(EXTRA_YOUTUBE_LOGO)
         binding.youtubePipWebView.post {
             if (!isDestroyed) {
-                youtubePipBaslat(videoId, baslangicTamEkran = tamEkran)
+                youtubePipBaslat(
+                    videoId = videoId,
+                    baslangicTamEkran = tamEkran,
+                    baslik = baslik,
+                    kanalAdi = kanalAdi,
+                    logoUrl = logoUrl,
+                )
             }
         }
         return true
     }
 
+    private fun youtubeAlttakiYayiniDurdur() {
+        if (youtubeAlttakiKanalDurduruldu) return
+        youtubeAlttakiKanalDurduruldu = true
+        playback.stop()
+        iptvPlayback.stop()
+        binding.tvView.visibility = View.GONE
+        binding.iptvPlayerView.visibility = View.GONE
+    }
+
+    private fun youtubeAlttakiYayiniDevamEttir() {
+        if (!youtubeAlttakiKanalDurduruldu) return
+        youtubeAlttakiKanalDurduruldu = false
+        currentChannel?.let { selectChannel(it, recordHistory = false) }
+    }
+
+    private inner class YoutubeJsKopru {
+        @android.webkit.JavascriptInterface
+        fun onState(zamanSn: Double, sureSn: Double, duraklatildi: Boolean) {
+            runOnUiThread {
+                if (isDestroyed || !youtubePipAktif) return@runOnUiThread
+                youtubePipDuraklatildi = duraklatildi
+                if (youtubeKontrolBarGorunur) {
+                    val mevcutStr = youtubeSureBicimle(zamanSn.toLong())
+                    binding.ytCtrlTime.text = mevcutStr
+                    if (sureSn > 1.0) {
+                        val oran = ((zamanSn / sureSn) * 1000.0).toInt().coerceIn(0, 1000)
+                        binding.ytCtrlProgress.progress = oran
+                    } else {
+                        binding.ytCtrlProgress.progress = 1000
+                    }
+                    youtubeKontrolButonlariniGuncelle()
+                }
+            }
+        }
+    }
+
+    private fun youtubeSureBicimle(toplamSn: Long): String {
+        val guvenli = toplamSn.coerceAtLeast(0L)
+        val saat = guvenli / 3600L
+        val dk = (guvenli % 3600L) / 60L
+        val sn = guvenli % 60L
+        return if (saat > 0L) String.format("%d:%02d:%02d", saat, dk, sn)
+        else String.format("%02d:%02d", dk, sn)
+    }
+
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
-    private fun youtubePipBaslat(videoId: String, baslangicTamEkran: Boolean = false) {
+    private fun youtubePipBaslat(
+        videoId: String,
+        baslangicTamEkran: Boolean = false,
+        baslik: String = "",
+        kanalAdi: String = "",
+        logoUrl: String = "",
+    ) {
         if (iptvOverlayActive) stopIptvOverlay()
         if (iptvGridActive) stopIptvGrid(resumePrevious = false)
         hideChannelPanel()
@@ -7338,6 +7416,7 @@ class MainActivity : TvRemoteActivity() {
                 mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             }
             android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
+            wv.addJavascriptInterface(YoutubeJsKopru(), "AndroidYtBridge")
             wv.webChromeClient = android.webkit.WebChromeClient()
             wv.webViewClient = android.webkit.WebViewClient()
             youtubePipWebHazir = true
@@ -7348,8 +7427,17 @@ class MainActivity : TvRemoteActivity() {
         youtubeBaslangicTamEkran = baslangicTamEkran
         youtubePipDuraklatildi = false
         if (baslangicTamEkran) {
-            playback.setMuted(true)
-            iptvPlayback.setMuted(true)
+            youtubeAlttakiYayiniDurdur()
+        } else {
+            youtubeAlttakiYayiniDevamEttir()
+        }
+        binding.ytCtrlTitle.text = baslik.ifBlank { getString(R.string.youtube_live_title) }
+        binding.ytCtrlChannel.text = kanalAdi.ifBlank { "YouTube" }
+        binding.ytCtrlAvatar.load(logoUrl.ifBlank { null }) {
+            crossfade(true)
+            transformations(coil.transform.CircleCropTransformation())
+            placeholder(R.drawable.ic_live)
+            error(R.drawable.ic_live)
         }
         youtubePipStilUygula()
         youtubePipRozetGuncelle()
@@ -7442,6 +7530,13 @@ class MainActivity : TvRemoteActivity() {
     private fun youtubePipTamEkranDegistir() {
         if (!youtubePipAktif) return
         youtubePipTamEkran = !youtubePipTamEkran
+        if (youtubePipTamEkran) {
+            youtubeAlttakiYayiniDurdur()
+            youtubePipSesAktif = true
+            binding.youtubePipWebView.evaluateJavascript("window.setYtMuted && window.setYtMuted(false);", null)
+        } else {
+            youtubeAlttakiYayiniDevamEttir()
+        }
         youtubePipStilUygula()
         youtubePipRozetGuncelle()
         if (youtubePipTamEkran) {
@@ -7452,18 +7547,24 @@ class MainActivity : TvRemoteActivity() {
     }
 
     private fun setupYoutubeKontrolBari() {
-        val butonlar = listOf(
-            binding.ytCtrlRewind,
-            binding.ytCtrlPlayPause,
-            binding.ytCtrlForward,
-            binding.ytCtrlLive,
-            binding.ytCtrlMute,
-            binding.ytCtrlPip,
-            binding.ytCtrlClose,
+        val etiketHaritasi = listOf(
+            binding.ytCtrlRewind to R.string.youtube_ctrl_rewind,
+            binding.ytCtrlPlayPause to R.string.youtube_ctrl_pause,
+            binding.ytCtrlForward to R.string.youtube_ctrl_forward,
+            binding.ytCtrlLive to R.string.youtube_ctrl_live,
+            binding.ytCtrlMute to R.string.youtube_ctrl_sound_on,
+            binding.ytCtrlPip to R.string.youtube_ctrl_pip_hint,
+            binding.ytCtrlClose to R.string.close,
         )
-        butonlar.forEach { btn ->
+        etiketHaritasi.forEach { (btn, labelRes) ->
             btn.setOnFocusChangeListener { _, hasFocus ->
                 if (hasFocus && youtubeKontrolBarGorunur) {
+                    val dinamikRes = when (btn.id) {
+                        R.id.yt_ctrl_play_pause -> if (youtubePipDuraklatildi) R.string.youtube_ctrl_play else R.string.youtube_ctrl_pause
+                        R.id.yt_ctrl_mute -> if (youtubePipSesAktif) R.string.youtube_ctrl_sound_on else R.string.youtube_ctrl_sound_off
+                        else -> labelRes
+                    }
+                    binding.ytCtrlFocusLabel.setText(dinamikRes)
                     youtubeKontrolZamanlayiciYenile()
                 }
             }
@@ -7532,11 +7633,11 @@ class MainActivity : TvRemoteActivity() {
 
     private fun youtubeKontrolButonlariniGuncelle() {
         if (!::binding.isInitialized) return
-        binding.ytCtrlPlayPause.setText(
-            if (youtubePipDuraklatildi) R.string.youtube_ctrl_play else R.string.youtube_ctrl_pause,
+        binding.ytCtrlPlayPause.setImageResource(
+            if (youtubePipDuraklatildi) R.drawable.ic_play else R.drawable.ic_pause,
         )
-        binding.ytCtrlMute.setText(
-            if (youtubePipSesAktif) R.string.youtube_ctrl_sound_on else R.string.youtube_ctrl_sound_off,
+        binding.ytCtrlMute.setImageResource(
+            if (youtubePipSesAktif) R.drawable.ic_volume else R.drawable.ic_volume_off,
         )
         binding.ytCtrlStatus.setText(
             if (youtubePipDuraklatildi) R.string.youtube_live_paused_badge else R.string.youtube_live_playing_badge,
@@ -7691,6 +7792,7 @@ class MainActivity : TvRemoteActivity() {
         wv.clipToOutline = false
         wv.foreground = null
         wv.visibility = View.GONE
+        youtubeAlttakiYayiniDevamEttir()
     }
 
     private fun uyduIptvYedekOnerisiPlanla(uyduKanali: LiveChannel) {

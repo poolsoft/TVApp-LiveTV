@@ -1283,4 +1283,5 @@
     <string name="youtube_ctrl_sound_on">🔊 Sound On</string>
     <string name="youtube_ctrl_sound_off">🔇 Muted</string>
     <string name="youtube_ctrl_pip">⧉ PiP</string>
+    <string name="youtube_ctrl_pip_hint">Minimize to PiP</string>
 </resources>

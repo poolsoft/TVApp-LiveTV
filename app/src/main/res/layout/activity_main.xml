@@ -60,152 +60,219 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:layout_margin="28dp"
-        android:background="@drawable/bg_dialog_panel"
+        android:background="@drawable/bg_vod_bottom_gradient"
         android:descendantFocusability="afterDescendants"
         android:elevation="22dp"
         android:orientation="vertical"
-        android:padding="14dp"
+        android:paddingHorizontal="36dp"
+        android:paddingTop="44dp"
+        android:paddingBottom="22dp"
         android:visibility="gone">
 
+        <!-- Video ve Kanal Bilgisi -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/yt_ctrl_title"
+            <ImageView
+                android:id="@+id/yt_ctrl_avatar"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:layout_marginEnd="12dp"
+                android:scaleType="centerCrop"
+                android:src="@drawable/ic_live" />
+
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="@string/youtube_live_title"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/yt_ctrl_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/youtube_live_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/yt_ctrl_channel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="YouTube"
+                    android:textColor="#CCFFFFFF"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/yt_ctrl_live_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_guide_live_badge"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="3dp"
+                android:text="@string/youtube_live_badge"
+                android:textColor="#FFFFFFFF"
+                android:textSize="11sp"
                 android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- YouTube Kirmizi Ilerleme Cubugu -->
+        <ProgressBar
+            android:id="@+id/yt_ctrl_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="14dp"
+            android:max="1000"
+            android:progress="1000"
+            android:progressBackgroundTint="#44FFFFFF"
+            android:progressTint="#FF0000" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/yt_ctrl_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="00:00"
+                android:textColor="#CCFFFFFF"
+                android:textSize="11sp" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
 
             <TextView
                 android:id="@+id/yt_ctrl_status"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/youtube_live_playing_badge"
-                android:textColor="@color/accent"
-                android:textSize="12sp"
+                android:textColor="#CCFFFFFF"
+                android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <!-- Yuvarlak Modern Ikon Butonlari -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:gravity="center"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <TextView
+            <ImageView
                 android:id="@+id/yt_ctrl_rewind"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="4dp"
-                android:background="@drawable/bg_browser_action_btn"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/bg_yt_circle_btn"
                 android:clickable="true"
                 android:focusable="true"
-                android:paddingHorizontal="14dp"
-                android:paddingVertical="8dp"
-                android:text="@string/youtube_ctrl_rewind"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:padding="11dp"
+                android:src="@drawable/ic_replay_10"
+                android:tint="@color/text_primary" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/yt_ctrl_play_pause"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="4dp"
-                android:background="@drawable/bg_browser_action_btn"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/bg_yt_circle_btn"
                 android:clickable="true"
                 android:focusable="true"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="8dp"
-                android:text="@string/youtube_ctrl_pause"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:padding="14dp"
+                android:src="@drawable/ic_pause"
+                android:tint="@color/text_primary" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/yt_ctrl_forward"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="4dp"
-                android:background="@drawable/bg_browser_action_btn"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/bg_yt_circle_btn"
                 android:clickable="true"
                 android:focusable="true"
-                android:paddingHorizontal="14dp"
-                android:paddingVertical="8dp"
-                android:text="@string/youtube_ctrl_forward"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:padding="11dp"
+                android:src="@drawable/ic_forward_10"
+                android:tint="@color/text_primary" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/yt_ctrl_live"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="4dp"
-                android:background="@drawable/bg_browser_action_btn"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:background="@drawable/bg_yt_circle_btn"
                 android:clickable="true"
                 android:focusable="true"
-                android:paddingHorizontal="14dp"
-                android:paddingVertical="8dp"
-                android:text="@string/youtube_ctrl_live"
-                android:textColor="#FF5252"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:padding="11dp"
+                android:src="@drawable/ic_live"
+                android:tint="#FF5252" />
 
-            <TextView
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <ImageView
                 android:id="@+id/yt_ctrl_mute"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="4dp"
-                android:background="@drawable/bg_browser_action_btn"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/bg_yt_circle_btn"
                 android:clickable="true"
                 android:focusable="true"
-                android:paddingHorizontal="14dp"
-                android:paddingVertical="8dp"
-                android:text="@string/youtube_ctrl_sound_on"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:padding="11dp"
+                android:src="@drawable/ic_volume"
+                android:tint="@color/text_primary" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/yt_ctrl_pip"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="4dp"
-                android:background="@drawable/bg_browser_action_btn"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/bg_yt_circle_btn"
                 android:clickable="true"
                 android:focusable="true"
-                android:paddingHorizontal="14dp"
-                android:paddingVertical="8dp"
-                android:text="@string/youtube_ctrl_pip"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:padding="11dp"
+                android:src="@drawable/ic_grid_view"
+                android:tint="@color/text_primary" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/yt_ctrl_close"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="4dp"
-                android:background="@drawable/bg_browser_action_btn"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:background="@drawable/bg_yt_circle_btn"
                 android:clickable="true"
                 android:focusable="true"
-                android:paddingHorizontal="14dp"
-                android:paddingVertical="8dp"
-                android:text="@string/close"
-                android:textColor="#F87171"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:padding="11dp"
+                android:src="@drawable/ic_close"
+                android:tint="#F87171" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/yt_ctrl_focus_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:text="@string/youtube_ctrl_pause"
+            android:textColor="#CCFFFFFF"
+            android:textSize="12sp" />
     </LinearLayout>
 
     <!-- Black-screen-while-tuning (Ayarlar > Oynatma): sits above both player

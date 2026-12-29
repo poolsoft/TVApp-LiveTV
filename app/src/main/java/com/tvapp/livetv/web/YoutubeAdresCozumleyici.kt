@@ -82,6 +82,9 @@ object YoutubeAdresCozumleyici {
                       if (msg.info.playerState === 2) window.__ytPaused = true;
                       else if (msg.info.playerState === 1) window.__ytPaused = false;
                     }
+                    if (window.AndroidYtBridge && window.AndroidYtBridge.onState) {
+                      window.AndroidYtBridge.onState(window.__ytTime || 0, window.__ytDuration || 0, !!window.__ytPaused);
+                    }
                   } catch(e) {}
                 });
                 (function(){
